@@ -11,7 +11,6 @@
         "type": "tls",
         "server": "1.1.1.1"
       },
-
       {
         "tag": "google",
         "type": "tls",
@@ -32,7 +31,6 @@
       "strict_route": true,
       "auto_redirect": true,
       "stack": "mixed",
-
       "route_exclude_address": ["127.0.0.0/8", "::1/128"]
     }
   ],
@@ -51,27 +49,22 @@
         "protocol": "dns",
         "action": "hijack-dns"
       },
-
       {
         "ip_cidr": ["192.168.0.0/16"],
         "outbound": "direct"
       },
-
       {
         "domain_keyword": ["maven.neoforged"],
         "outbound": "proxy"
       },
-
       {
         "rule_set": ["geosite-private", "geoip-private", "geoip-ru"],
         "outbound": "direct"
       },
-
       {
         "process_path": ["/opt/yandex/browser/yandex_browser"],
         "outbound": "direct"
       },
-
       {
         "process_path": [
           "/usr/bin/dnf",
@@ -84,7 +77,6 @@
         ],
         "outbound": "direct"
       },
-
       {
         "domain_keyword": [
           "godeaf",
@@ -99,7 +91,6 @@
           "anime",
           "kodik",
           "ozon.ru",
-
           "playlist.ttvnw",
           "hls.ttvnw",
           "hls.live-video.net"
@@ -114,13 +105,6 @@
         "type": "remote",
         "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geoip/ru.srs"
       },
-
-      {
-        "format": "binary",
-        "tag": "geosite-category-ads-all",
-        "type": "remote",
-        "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/category-ads-all.srs"
-      },
       {
         "format": "binary",
         "tag": "geoip-private",
@@ -132,18 +116,6 @@
         "tag": "geosite-private",
         "type": "remote",
         "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/private.srs"
-      },
-      {
-        "format": "binary",
-        "tag": "geosite-twitch",
-        "type": "remote",
-        "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/twitch.srs"
-      },
-      {
-        "format": "binary",
-        "tag": "geosite-openai",
-        "type": "remote",
-        "url": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing/geo/geosite/openai.srs"
       }
     ],
     "final": "proxy",
@@ -151,7 +123,6 @@
     "auto_detect_interface": true,
     "default_domain_resolver": "google"
   },
-
   "experimental": {
     "cache_file": {
       "enabled": true,

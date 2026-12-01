@@ -50,51 +50,48 @@
         "action": "hijack-dns"
       },
       {
-        "ip_cidr": ["192.168.0.0/16"],
-        "outbound": "direct"
-      },
-      {
-        "domain_keyword": ["maven.neoforged"],
-        "outbound": "proxy"
-      },
-      {
-        "rule_set": ["geosite-private", "geoip-private", "geoip-ru"],
-        "outbound": "direct"
-      },
-      {
-        "process_path": ["/opt/yandex/browser/yandex_browser"],
-        "outbound": "direct"
-      },
-      {
-        "process_path": [
-          "/usr/bin/dnf",
-          "/usr/bin/dnf5",
-          "/usr/bin/pacman",
-          "/usr/bin/rate-mirrors",
-          "/usr/bin/yay",
-          "/home/geril/.local/bin/hf",
-          "/home/geril/.local/bin/huggingface-cli"
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "ip_cidr": ["192.168.0.0/16"]
+          },
+          {
+            "rule_set": ["geosite-private", "geoip-private", "geoip-ru"]
+          },
+          {
+            "process_path": [
+              "/opt/yandex/browser/yandex_browser",
+              "/usr/bin/dnf",
+              "/usr/bin/dnf5",
+              "/usr/bin/pacman",
+              "/usr/bin/rate-mirrors",
+              "/usr/bin/yay",
+              "/home/geril/.local/bin/hf",
+              "/home/geril/.local/bin/huggingface-cli"
+            ]
+          },
+          {
+            "domain_keyword": [
+              "godeaf",
+              "ceramet.net",
+              "gencit",
+              "opravar",
+              "allo.cdnlbox.club",
+              "obrut.show",
+              "curseforge",
+              "forgecdn",
+              "stream-balancer-allo",
+              "anime",
+              "kodik",
+              "ozon.ru",
+              "playlist.ttvnw",
+              "hls.ttvnw",
+              "hls.live-video.net"
+            ]
+          }
         ],
-        "outbound": "direct"
-      },
-      {
-        "domain_keyword": [
-          "godeaf",
-          "ceramet.net",
-          "gencit",
-          "opravar",
-          "allo.cdnlbox.club",
-          "obrut.show",
-          "curseforge",
-          "forgecdn",
-          "stream-balancer-allo",
-          "anime",
-          "kodik",
-          "ozon.ru",
-          "playlist.ttvnw",
-          "hls.ttvnw",
-          "hls.live-video.net"
-        ],
+        "action": "route",
         "outbound": "direct"
       }
     ],

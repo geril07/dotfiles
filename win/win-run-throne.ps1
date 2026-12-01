@@ -43,6 +43,7 @@ function Find-Throne {
     }
 
     $candidates = New-Object System.Collections.Generic.List[string]
+    $candidates.Add('C:\tools\Throne\Throne.exe')
     foreach ($key in @('HKCU:\Software\Throne', 'HKLM:\Software\Throne', 'HKLM:\Software\WOW6432Node\Throne')) {
         $install = (Get-ItemProperty -Path $key -Name InstallPath -ErrorAction SilentlyContinue).InstallPath
         if ($install) {

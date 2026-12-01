@@ -1,4 +1,4 @@
-& "$PSScriptRoot\win-remove-sing-tun.ps1"
+& "$PSScriptRoot\win-remove-sing-tun.ps1" -Force
 
 Set-Location "$HOME/my/dotfiles/.config/sing-box"
 

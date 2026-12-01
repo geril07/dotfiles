@@ -45,7 +45,7 @@ bindsym --to-code {
   # $mod+d exec j4-dmenu-desktop
   $mod+Shift+Return exec $run
   $mod+Return exec $drun
-  $mod+Shift+w exec "rofi -show window"
+  $mod+Shift+w exec gofi windows
 
   $mod+Shift+r reload
 

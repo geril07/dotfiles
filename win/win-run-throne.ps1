@@ -1,5 +1,4 @@
 # Starts Throne with a clean Wintun adapter.
-# By default the main window opens; add -Tray to start hidden in the tray.
 # Intended for a Task Scheduler "At log on" task with "Run with highest privileges".
 # Register once from an elevated PowerShell:
 #   $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -8,11 +7,9 @@
 #   $trigger = New-ScheduledTaskTrigger -AtLogOn -User $me
 #   $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Highest
 #   Register-ScheduledTask -TaskName 'Throne (clean TUN)' -Action $action -Trigger $trigger -Principal $principal -Force
-# Add -Tray to the -Argument value to start hidden in the tray.
 
 param(
-    [string]$ThronePath = '',
-    [switch]$Tray
+    [string]$ThronePath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,9 +25,6 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
     if ($ThronePath) {
         $arguments += @('-ThronePath', "`"$ThronePath`"")
-    }
-    if ($Tray) {
-        $arguments += '-Tray'
     }
     Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $arguments
     return
@@ -70,8 +64,4 @@ function Find-Throne {
 }
 
 $throne = Find-Throne -Explicit $ThronePath
-if ($Tray) {
-    Start-Process -FilePath $throne -ArgumentList '-tray'
-} else {
-    Start-Process -FilePath $throne
-}
+Start-Process -FilePath $throne -ArgumentList '-tray'

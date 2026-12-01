@@ -99,6 +99,11 @@
           "x-api-key": "{env:EXA_API_KEY}",
         },
       },
+      "grep-app": {
+        "type": "remote",
+        "url": "https://mcp.grep.app",
+        "disabled": false,
+      },
       "codegraph": {
         "type": "local",
         "command": ["codegraph", "serve", "--mcp"],
@@ -112,11 +117,6 @@
           "CONFLUENCE_URL": "{env:AVE_CONFLUENCE_URL}",
           "CONFLUENCE_PERSONAL_TOKEN": "{env:AVE_CONFLUENCE_API_KEY}",
         },
-      },
-      "grep-app": {
-        "type": "remote",
-        "url": "https://mcp.grep.app",
-        "disabled": false,
       },
       "chrome-devtools": {
         "type": "local",

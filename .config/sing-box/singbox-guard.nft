@@ -1,0 +1,35 @@
+destroy table inet singbox_guard
+table inet singbox_guard {
+    chain output {
+        type filter hook output priority filter; policy drop;
+
+        oifname "lo" accept
+
+        # авторедирект любого туннельного клиента на локальный listener
+        ip daddr 127.0.0.0/8 accept
+        ip6 daddr ::1 accept
+
+        # собственные соединения туннеля
+        meta mark 0x2023 accept
+        meta mark 0x2024 accept
+        meta skuid 963 accept
+
+        # ThroneCore работает от root, но только в своём слайсе: GUI остаётся
+        # пользовательским и под это правило не попадает.
+        meta skuid 0 socket cgroupv2 level 4 "user.slice/user-1000.slice/user@1000.service/throne.slice" accept
+
+        # трафик, уходящий в TUN
+        oifname { "proxy-tun", "throne-tun" } accept
+
+        # локалка
+        oifname "wlp2s0" ip daddr 192.168.31.0/24 accept
+        oifname "wlp2s0" ip daddr 224.0.0.0/24 accept
+        oifname "wlp2s0" ip daddr 255.255.255.255 accept
+        oifname "wlp2s0" udp sport 68 udp dport 67 accept
+        oifname "wlp2s0" ip6 daddr fe80::/10 accept
+        oifname "wlp2s0" ip6 daddr ff02::/16 accept
+
+        # всё остальное дропается политикой цепочки, здесь только лог
+        counter limit rate 10/minute log prefix "KS-DROP: "
+    }
+}

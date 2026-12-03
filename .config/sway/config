@@ -292,6 +292,7 @@ for_window [title="Picture-in-picture"] {
 
 
 include ./catppuccin/frappe
+include ./titles.conf
 
 # target                 title     bg    text   indicator  border
 client.focused           $blue     $base $text  $blue      $blue

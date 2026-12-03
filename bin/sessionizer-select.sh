@@ -5,6 +5,7 @@ if [[ $# -eq 1 ]]; then
 else
   roots=(~/code ~/my)
   [[ -d ~/.t3/worktrees ]] && roots+=(~/.t3/worktrees)
+  [[ -d ~/.local/share/opencode/worktree ]] && roots+=(~/.local/share/opencode/worktree)
   case ${SESSIONIZER_SCANNER:-python} in
     python)
       selected=$(fzf < <(sessionizer-dirs "${roots[@]}"))

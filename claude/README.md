@@ -6,7 +6,7 @@ A local plugin and an opt-in profile sync. Nothing changes until you run
 
 ## Layout
 
-- `plugin/`: the `my` plugin: skills, five agents, MCP servers, and the extra-context hook.
+- `plugin/`: the `my` plugin: skills, five agents, MCP servers, the extra-context hook, and the Herdr profile-resume hook.
 - `plugin/skills`: a symlink to `home/.agents/skills`; skills run as `/my:<name>`.
 - `CLAUDE.md`: Claude-specific instructions; imports `~/.config/opencode/AGENTS.md`.
 - `settings.json`: the fragment merged into each profile's settings.
@@ -64,6 +64,19 @@ CLAUDE_CONFIG_DIR=~/.claude-profiles/work claude mcp add-json -s user ave-atlass
 (or launch directory) from `extra-context.json`, the same file Pi and OpenCode read
 (`$OPENCODE_CONFIG_DIR`, else `~/.config/opencode`; `EXTRA_CONTEXT_CONFIG` overrides).
 Its `mcp` entries are ignored here. Invalid config is reported to Claude's context.
+
+## Herdr resume
+
+The plugin's `SessionStart` hook reports named-profile sessions to Herdr with a
+profile-aware resume command. For `~/.claude-profiles/<name>` it reuses the `ca`
+shell function (`ca <name> claude --resume <id>`), so the restored pane keeps
+`ca`'s `CLAUDE_CONFIG_DIR`, `AGENT_PATH`, and umask. Other config dirs fall back to
+`env CLAUDE_CONFIG_DIR=<dir> claude --resume <id>`. The hook runs only inside a
+Herdr pane and only when `CLAUDE_CONFIG_DIR` is set, so the primary `~/.claude`
+profile keeps Herdr's built-in resume path. It retries briefly while Herdr
+detects the Claude process and writes nothing to Claude's context.
+The plugin is linked into each profile, so a new session or `/reload-plugins`
+picks up changes without running `sync-claude --apply`.
 
 ## Verification
 

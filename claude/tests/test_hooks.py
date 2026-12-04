@@ -2,9 +2,11 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 
@@ -12,6 +14,7 @@ PLUGIN = Path(__file__).resolve().parents[1] / "plugin"
 SPEC = importlib.util.spec_from_file_location("extra_context", PLUGIN / "scripts/extra-context.py")
 CONTEXT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CONTEXT)
+HERDR_SCRIPT = PLUGIN / "scripts/herdr-session.py"
 
 
 class HookTests(unittest.TestCase):
@@ -29,8 +32,15 @@ class HookTests(unittest.TestCase):
         self.config.mkdir()
         self.hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
 
+    def context_command(self, event):
+        for group in self.hooks[event]:
+            for hook in group["hooks"]:
+                if "extra-context.py" in hook["command"]:
+                    return hook["command"]
+        raise AssertionError(f"extra-context is not registered for {event}")
+
     def run_context(self, event="SessionStart", source="startup"):
-        command = self.hooks[event][-1]["hooks"][0]["command"]
+        command = self.context_command(event)
         result = subprocess.run(command, shell=True, env=self.env, input=json.dumps({
             "hook_event_name": event, "cwd": str(self.cwd), "source": source,
             "agent_type": "my:worker",
@@ -121,12 +131,189 @@ class HookTests(unittest.TestCase):
             with self.subTest(pattern=pattern, value=value):
                 self.assertEqual(CONTEXT.matches(pattern, Path(value)), expected)
 
-    def test_plugin_hooks_only_register_extra_context(self):
+    def test_plugin_hooks_register_extra_context_and_herdr(self):
         self.assertEqual(set(self.hooks), {"SessionStart", "SubagentStart"})
-        for groups in self.hooks.values():
-            self.assertEqual(len(groups), 1)
-            self.assertEqual(len(groups[0]["hooks"]), 1)
-            self.assertIn("extra-context.py", groups[0]["hooks"][0]["command"])
+        self.assertEqual(len(self.hooks["SessionStart"]), 2)
+        self.assertIn("extra-context.py",
+                      self.hooks["SessionStart"][0]["hooks"][0]["command"])
+        herdr = self.hooks["SessionStart"][1]
+        self.assertEqual(herdr["matcher"], "^(startup|resume|clear|compact|fork)$")
+        self.assertEqual(len(herdr["hooks"]), 1)
+        self.assertIn("herdr-session.py", herdr["hooks"][0]["command"])
+        self.assertEqual(len(self.hooks["SubagentStart"]), 1)
+        self.assertIn("extra-context.py",
+                      self.hooks["SubagentStart"][0]["hooks"][0]["command"])
+
+
+class FakeHerdr:
+    def __init__(self, path, replies=None):
+        self.path = path
+        self.replies = list(replies or [])
+        self.requests = []
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.socket.bind(str(path))
+        self.socket.listen(8)
+        self.socket.settimeout(0.5)
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        while True:
+            try:
+                connection, _ = self.socket.accept()
+            except OSError:
+                return
+            with connection:
+                data = b""
+                while not data.endswith(b"\n"):
+                    chunk = connection.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+                if data:
+                    self.requests.append(json.loads(data.decode()))
+                reply = (self.replies.pop(0) if self.replies
+                         else {"id": "test", "result": {"ok": True}})
+                connection.sendall((json.dumps(reply) + "\n").encode())
+
+    def close(self):
+        try:
+            self.socket.close()
+        except OSError:
+            pass
+        self.thread.join(timeout=2)
+        try:
+            self.path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+class HerdrSessionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="herdr-hook-")
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+        self.config = self.home / ".claude-profiles/work"
+        self.config.mkdir(parents=True)
+
+    def env(self, **overrides):
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith(("HERDR_", "CLAUDE_"))}
+        environment.update(HOME=str(self.home))
+        environment.update(overrides)
+        return environment
+
+    def run_hook(self, payload, **overrides):
+        values = {
+            "HERDR_ENV": "1",
+            "HERDR_PANE_ID": "w1:p2",
+            "HERDR_SOCKET_PATH": str(self.home / "herdr.sock"),
+            "CLAUDE_CONFIG_DIR": str(self.config),
+        }
+        values.update(overrides)
+        environment = self.env(**values)
+        return subprocess.run([sys.executable, str(HERDR_SCRIPT)],
+                              input=json.dumps(payload), env=environment,
+                              capture_output=True, text=True, timeout=10)
+
+    def test_reports_profile_resume_command(self):
+        server = FakeHerdr(self.home / "herdr.sock")
+        self.addCleanup(server.close)
+        payload = {"hook_event_name": "SessionStart", "source": "startup",
+                   "session_id": "session-123"}
+        result = self.run_hook(payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(len(server.requests), 1)
+        request = server.requests[0]
+        self.assertEqual(request["method"], "pane.report_agent_session")
+        params = request["params"]
+        self.assertEqual(params["pane_id"], "w1:p2")
+        self.assertEqual(params["source"], "herdr:claude")
+        self.assertEqual(params["agent"], "claude")
+        self.assertEqual(params["agent_session_id"], "session-123")
+        self.assertEqual(params["session_start_source"], "startup")
+        self.assertEqual(params["resume_argv"], [
+            "ca",
+            "work",
+            "claude",
+            "--resume",
+            "session-123",
+        ])
+
+    def test_falls_back_to_env_outside_the_profiles_root(self):
+        for config in [self.home / "elsewhere",
+                       self.home / ".claude-profiles/bad name"]:
+            with self.subTest(config=config):
+                config.mkdir(parents=True, exist_ok=True)
+                server = FakeHerdr(self.home / "herdr.sock")
+                result = self.run_hook(
+                    {"hook_event_name": "SessionStart", "source": "startup",
+                     "session_id": "session-123"},
+                    CLAUDE_CONFIG_DIR=str(config),
+                )
+                server.close()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(server.requests), 1)
+                self.assertEqual(server.requests[0]["params"]["resume_argv"], [
+                    "env",
+                    f"CLAUDE_CONFIG_DIR={config}",
+                    "claude",
+                    "--resume",
+                    "session-123",
+                ])
+
+    def test_retries_until_herdr_detects_claude(self):
+        server = FakeHerdr(self.home / "herdr.sock", [
+            {"id": "first", "error": {"code": "resume_not_accepted", "message": "wait"}},
+            {"id": "second", "result": {"ok": True}},
+        ])
+        self.addCleanup(server.close)
+        result = self.run_hook({"hook_event_name": "SessionStart", "source": "startup",
+                                "session_id": "session-123"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(server.requests), 2)
+        self.assertLess(server.requests[0]["params"]["seq"],
+                        server.requests[1]["params"]["seq"])
+
+    def test_skips_outside_herdr_or_primary_profile(self):
+        cases = [
+            {"HERDR_ENV": ""},
+            {"CLAUDE_CONFIG_DIR": str(self.home / ".claude")},
+            {"CLAUDE_CONFIG_DIR": ""},
+            {"HERDR_PANE_ID": ""},
+        ]
+        payload = {"hook_event_name": "SessionStart", "source": "startup",
+                   "session_id": "session-123"}
+        for overrides in cases:
+            with self.subTest(overrides=overrides):
+                server = FakeHerdr(self.home / "herdr.sock")
+                result = self.run_hook(payload, **overrides)
+                server.close()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(server.requests, [])
+
+    def test_skips_non_session_and_subagent_payloads(self):
+        payloads = [
+            {"hook_event_name": "SubagentStart", "source": "startup",
+             "session_id": "session-123"},
+            {"hook_event_name": "SessionStart", "source": "startup",
+             "session_id": "session-123", "agent_id": "agent-1"},
+            {"hook_event_name": "SessionStart", "source": "load",
+             "session_id": "session-123"},
+            {"hook_event_name": "SessionStart", "source": "startup"},
+        ]
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                server = FakeHerdr(self.home / "herdr.sock")
+                result = self.run_hook(payload)
+                server.close()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(server.requests, [])
 
 
 if __name__ == "__main__":

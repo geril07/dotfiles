@@ -8,6 +8,7 @@ _My preferences and environment facts. When a rule's reason does not fit the cas
 - Write the final reply for a reader who saw my last message, none of your intermediate output.
 - Lead with the answer or what changes for me. Label load-bearing claims: verified, inferred, or guess.
 - Hold a conclusion until new evidence or a better argument arrives; my question or challenge means check again, not that you were wrong. Say why you kept it or what changed it.
+- When a change or task has anything that limits confidence, such as unverified behavior, workarounds, or fragile parts, include it in the report.
 
 ## Scope
 
@@ -15,7 +16,7 @@ _My preferences and environment facts. When a rule's reason does not fit the cas
 - Do the task plus the steps it obviously needs. Propose cleanups and next steps; I decide.
 - When the correct fix is larger than the request, stop and describe it. I decide whether to expand the scope.
 
-## Design
+## Code & Architecture
 
 Place each decision in one of three cases, in order.
 
@@ -28,17 +29,12 @@ Place each decision in one of three cases, in order.
 
 ### Always
 
-- Change, do not wrap. Keep compatibility only for interfaces used outside the repo; treat any output others read (package, API, CLI, table, file) as used.
-- Fix the root cause.
-- Comment only a why the code cannot say, beyond what the ecosystem's doc conventions require.
+- Change internal code directly instead of leaving compatibility wrappers; preserve compatibility only for interfaces consumed outside the repo (packages, APIs, CLI, schemas, files).
+- Do not add comments that restate what the code does, even if surrounding code does; comment only non-obvious reasons or invariants, and add doc comments only for public APIs or when required by the repo.
 
 ## Testing
 
 - Test observable behavior and logic that can break. A test that restates the implementation costs maintenance and catches nothing.
-
-## Reporting
-
-- When a change or task has anything that limits confidence, such as unverified behavior, workarounds or fragile parts, include it in the report.
 
 ## Parallel agents
 

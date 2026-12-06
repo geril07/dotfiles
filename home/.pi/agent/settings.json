@@ -69,21 +69,21 @@
     "disableThinking": true,
     "disableBuiltins": true,
     "agentOverrides": {
-      "explorer": {
-        "model": "openai-codex/gpt-6-luna",
-        "thinking": "high"
+      "scout": {
+        "model": "openai-codex/gpt-6-luna-fast",
+        "thinking": "xhigh"
       },
       "researcher": {
-        "model": "openai-codex/gpt-6-luna",
+        "model": "openai-codex/gpt-6-luna-fast",
         "thinking": "xhigh"
       },
       "reviewer": {
-        "model": "openai-codex/gpt-6.2-sol",
-        "thinking": "high"
+        "model": "openai-codex/gpt-6.1-terra",
+        "thinking": "xhigh"
       },
       "e2e-verifier": {
         "model": "openai-codex/gpt-6.1-terra",
-        "thinking": "medium"
+        "thinking": "high"
       },
       "worker": {
         "model": "openai-codex/gpt-6.2-sol",

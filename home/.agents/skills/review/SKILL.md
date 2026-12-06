@@ -16,7 +16,7 @@ Present findings ordered by severity:
 
 Consider impact, conditions, affected users, and recoverability. A rare trigger alone does not make a serious consequence P3; do not assume frequency when it is unknown.
 
-Distinguish a missing test or verification from an observed defect. Report a coverage gap when requested or when it leaves a requirement or material risk unverified. Nitpicks and optional refactor ideas without a concrete problem are not findings; provide them separately only when requested or when the review specifically covers style or refactoring.
+Distinguish a missing test or verification from an observed defect. Report a coverage gap when requested or when it leaves a requirement or material risk unverified. Also flag tests that merely restate the implementation or mock away the behavior under test instead of verifying observable behavior. Nitpicks and optional refactor ideas without a concrete problem are not findings; provide them separately only when requested or when the review specifically covers style or refactoring.
 
 Keep the reviewed workspace and existing user files unchanged. To investigate a specific uncertain finding, you may run an authorized narrow, safe check or reproduction, including a targeted existing test or a throwaway test in a separate temporary location, when it can provide useful new evidence. Use isolated test data. If reproduction requires project edits, starting infrastructure, shared services, real data, or substantial setup, ask the person or agent responsible for implementation, if available, or disclose the limitation.
 

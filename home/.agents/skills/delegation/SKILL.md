@@ -11,7 +11,7 @@ Use the delegation and communication mechanisms available in the environment, wi
 
 Give each agent a self-contained goal, exact target and scope, constraints, relevant decisions and sources, and observable completion criteria. Pass the user's task-specific instructions and any useful focus or response format. Reference the agent's role and applicable skills instead of repeating their general instructions.
 
-Fresh agents do not have the parent's conversation. Include the context and current work state they need, and identify relevant paths or artifacts. Split work in parallel only where it is independent; assign one owner to overlapping edits or shared interfaces.
+Fresh agents do not have the parent's conversation. Include the context and current work state they need, point to relevant files by path, and ask for findings as paths and line references when appropriate. If a specification or reference file already exists, pass its path as the source of truth rather than rewriting it from memory. Pass agreed load-bearing artifacts (ASCII wireframes, diagrams, schemas, contracts, exact copy) verbatim or by file path — never paraphrase them into prose. Split work in parallel only where it is independent; assign one owner to overlapping edits or shared interfaces.
 
 ## Follow up
 

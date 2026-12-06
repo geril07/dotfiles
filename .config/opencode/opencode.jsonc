@@ -70,17 +70,17 @@
     "explore": {
       "disabled": true,
     },
-    "explorer": {
-      "model": "openai/gpt-6-luna-fast#high",
+    "scout": {
+      "model": "openai/gpt-6-luna-fast#xhigh",
     },
     "researcher": {
-      "model": "openai/gpt-6-luna#xhigh",
+      "model": "openai/gpt-6-luna-fast#xhigh",
     },
     "reviewer": {
-      "model": "openai/gpt-6.2-sol#high",
+      "model": "openai/gpt-6.1-terra#xhigh",
     },
     "e2e-verifier": {
-      "model": "openai/gpt-6.2-sol#low",
+      "model": "openai/gpt-6.1-terra#high",
     },
     "worker": {
       "model": "openai/gpt-6.2-sol#low",

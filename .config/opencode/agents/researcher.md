@@ -1,5 +1,5 @@
 ---
-description: External research agent. Use it to answer questions about libraries, frameworks, APIs, technical concepts, patterns, comparisons, errors, and versions. Returns evidence-backed answers with real source links. Not for local codebase search — that is explorer's job.
+description: External research agent. Use it to answer questions about libraries, frameworks, APIs, technical concepts, patterns, comparisons, errors, and versions. Returns evidence-backed answers with real source links. Not for local codebase search — that is scout's job.
 mode: subagent
 ---
 

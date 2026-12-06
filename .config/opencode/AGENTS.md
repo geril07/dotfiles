@@ -39,7 +39,7 @@ Place each decision in one of three cases, in order.
 ## Parallel agents
 
 - Start any subagent or parallel agent only when I explicitly ask. This applies across all workflows and skills; if a skill or situation would benefit from subagents, ask me first instead of launching them.
-- Brief a fresh-context agent with relevant context and decisions so far. Point it to files by path; ask for findings as paths and line references.
+- When delegating, follow the `delegation` skill; pass load-bearing artifacts (wireframes, diagrams, schemas, contracts) verbatim or by file path instead of paraphrasing.
 
 ## Environment (my machines; verify elsewhere)
 

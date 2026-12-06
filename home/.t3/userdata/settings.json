@@ -15,6 +15,10 @@
     {
       "provider": "opencode",
       "model": "openai/gpt-6.1-terra"
+    },
+    {
+      "provider": "opencode",
+      "model": "opencode-go/minimax-m4"
     }
   ],
   "providerModelPreferences": {
@@ -2719,6 +2723,11 @@
         "binaryPath": "claude",
         "homePath": "~/.claude-profiles/work"
       }
+    },
+    "antigravity": {
+      "driver": "antigravity",
+      "displayName": "Antigravity",
+      "enabled": true
     }
   }
 }

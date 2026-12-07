@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "grep-app": {
+      "serverUrl": "https://mcp.grep.app"
+    }
+  }
+}

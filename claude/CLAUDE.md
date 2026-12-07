@@ -2,7 +2,7 @@
 
 # Claude Code delegation
 
-Choose the subagent role by the task: `my:explorer`, `my:researcher`, `my:reviewer`,
+Choose the subagent role by the task: `my:scout`, `my:researcher`, `my:reviewer`,
 `my:worker`, or `my:e2e-verifier`. Give each agent the task, relevant file paths,
 constraints, and completion criteria. Ask it to return findings with paths and line
 references rather than full files.

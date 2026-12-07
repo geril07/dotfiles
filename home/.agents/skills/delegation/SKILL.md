@@ -5,7 +5,7 @@ description: Delegate and coordinate work with subagents. Use when assigning or 
 
 # Delegation
 
-Use the delegation and communication mechanisms available in the environment, within the user's authorization. Asking for one agent or task does not itself enable orchestration, authorize additional agents, or authorize work beyond that task. If a specifically requested agent is unavailable, report the limitation rather than silently substituting another.
+Use the delegation and communication mechanisms available in the environment, within the user's authorization. Asking for one agent or task does not itself enable orchestration, authorize additional agents, or authorize work beyond that task. Use a specialized subagent matching the role when available; otherwise use a general-purpose subagent with the role's constraints and applicable skill (e.g., `review`, `e2e-verify`). If the user specifically requested an agent that is unavailable, report the limitation rather than silently substituting another.
 
 ## Assign
 

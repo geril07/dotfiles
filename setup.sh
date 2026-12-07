@@ -64,6 +64,41 @@ if [ -f "$t3_settings_source" ]; then
     fi
 fi
 
+# Antigravity (agy) reads global customizations from ~/.gemini/config. Link the
+# tracked files so instructions, agents, skills and MCP servers stay shared.
+agy_config_source="$PWD/home/.gemini/config"
+agy_config_destination="$HOME/.gemini/config"
+if [ -d "$agy_config_source" ]; then
+    mkdir -p "$agy_config_destination"
+    for item in AGENTS.md mcp_config.json skills; do
+        source_path="$agy_config_source/$item"
+        destination_path="$agy_config_destination/$item"
+        [ -e "$source_path" ] || continue
+        if [ -L "$destination_path" ]; then
+            echo "Symlink for '$item' already exists in ~/.gemini/config."
+        elif [ -d "$destination_path" ]; then
+            if [ -z "$(ls -A "$destination_path")" ]; then
+                rmdir "$destination_path"
+                ln -s "$source_path" "$destination_path"
+                echo "Symlink created for '$item' in ~/.gemini/config."
+            else
+                echo "'$item' directory is not empty; link it manually."
+            fi
+        elif [ -e "$destination_path" ]; then
+            if cmp -s "$source_path" "$destination_path"; then
+                rm "$destination_path"
+                ln -s "$source_path" "$destination_path"
+                echo "Symlink created for '$item' in ~/.gemini/config."
+            else
+                echo "'$item' differs; back it up and link manually."
+            fi
+        else
+            ln -s "$source_path" "$destination_path"
+            echo "Symlink created for '$item' in ~/.gemini/config."
+        fi
+    done
+fi
+
 # capped owns its systemd slice. Ask the tool to install itself so the unit
 # definition stays in capped.zsh; setup.sh only calls the public command.
 capped_module="$HOME/.config/zsh/capped.zsh"

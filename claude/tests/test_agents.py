@@ -5,7 +5,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 AGENTS = REPO / "claude/plugin/agents"
 SIDEKICKS = REPO / "home/.pi/agent/sidekicks"
-NAMES = {"explorer", "researcher", "reviewer", "worker", "e2e-verifier"}
+NAMES = {"scout", "researcher", "reviewer", "worker", "e2e-verifier"}
 
 
 def definition(path):

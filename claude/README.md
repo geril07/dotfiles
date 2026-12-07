@@ -26,7 +26,7 @@ Descriptions and prompt bodies match `home/.pi/agent/sidekicks/` verbatim
 
 | Agent        | Model  | Effort  |
 | ------------ | ------ | ------- |
-| explorer     | haiku  | high    |
+| scout        | haiku  | high    |
 | researcher   | sonnet | medium  |
 | e2e-verifier | sonnet | medium  |
 | worker       | sonnet | high    |

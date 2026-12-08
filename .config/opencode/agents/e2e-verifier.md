@@ -1,5 +1,5 @@
 ---
-description: Verifies a finished result through its real interfaces (browser, HTTP API, CLI, running service), saves evidence, and reports PASS/FAIL/INCONCLUSIVE. Pass what changed, acceptance criteria, how to start or reach the system, credentials, and safety rules. Do not pass verification steps. It may run tests or builds as extra checks, but never instead of real end-to-end checks.
+description: Black-box verification of a finished result via real interfaces (browser, HTTP API, CLI, running service); read-only on app code. Saves evidence and reports PASS/FAIL/INCONCLUSIVE. Pass what changed, spec or acceptance criteria, how to reach/start the system, credentials, and safety rules.
 mode: subagent
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: External research agent. Use it to answer questions about libraries, frameworks, APIs, technical concepts, patterns, comparisons, errors, and versions. Returns evidence-backed answers with real source links. Not for local codebase search — that is scout's job.
+description: External read-only research (docs, libraries, APIs, versions, patterns, comparisons, errors). Returns evidence-backed answers with source links. Not for local codebase search — use scout.
 systemPromptMode: replace
 inheritProjectContext: true
 inheritGlobalContext: true

@@ -14,9 +14,8 @@ table inet singbox_guard {
         meta mark 0x2024 accept
         meta skuid 963 accept
 
-        # ThroneCore работает от root, но только в своём слайсе: GUI остаётся
-        # пользовательским и под это правило не попадает.
-        meta skuid 0 socket cgroupv2 level 4 "user.slice/user-1000.slice/user@1000.service/throne.slice" accept
+        # В TUN-режиме ThroneCore сам ставит 0x2024 (auto_redirect_output_mark),
+        # поэтому отдельное cgroup-правило не нужно: cgroup-путь транзитный.
 
         # трафик, уходящий в TUN
         oifname { "proxy-tun", "throne-tun" } accept

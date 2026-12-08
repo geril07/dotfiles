@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only adversarial review of code diffs, plans, proposed solutions, codebase health, and PRs/issues. Returns findings ordered P0–P3. Pass the target and the requirements it must meet.
+description: Read-only adversarial review of code diffs, plans, proposed solutions, codebase health, and PRs/issues. Returns findings ordered by severity (Critical–Low). Pass the target and the requirements it must meet.
 systemPromptMode: replace
 inheritProjectContext: true
 inheritGlobalContext: true

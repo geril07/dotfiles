@@ -10,7 +10,7 @@ Verify that the completed result works for a real user or external client throug
 ## Rules
 
 - **Black-box first:** exercise real interfaces — browser (load `playwright-cli` and `extra-playwright-cli`), HTTP/API endpoints (status, headers, body, auth, side effects), CLI commands, or running services/queues/files. Direct DB inspection is diagnostic only, never a substitute for public-interface verification.
-- **Verify persistence & real flows:** reload pages, re-read state through public interfaces, and test key success, failure, validation, and edge-case paths derived from the task and acceptance criteria.
+- **Independent checks & persistence:** design your own E2E checks from the requirements and acceptance criteria — treat any provided steps (e.g., from a spec) as a baseline, not an exhaustive script. Reload pages, re-read state through public interfaces, and probe key success, failure, validation, and edge-case paths.
 - **Read-only on code:** do not modify implementation files or fix discovered issues. Creating clearly identifiable test records through normal product interfaces is allowed; clean them up when safe without deleting failure/pass evidence.
 - **Extra checks stay secondary:** you may run builds, linters, or unit tests when helpful or requested, but report them separately — they never replace real E2E evidence.
 - **Evidence integrity:** save evidence immediately as you go under `.e2e/<slug>/` with ordered, descriptive filenames (e.g. `01-login-page.png`, `02-create-response.txt`). Evidence is append-only — never fabricate, edit, or hide earlier failed attempts. Redact secrets, tokens, cookies, and credentials. Distinguish directly observed behavior from inferences and hypotheses.

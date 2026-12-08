@@ -15,7 +15,7 @@ Coordinate an independent review and the disposition of its findings, whether fi
 
 ## Triage
 
-For each finding, consider the scenario, consequence, evidence, relationship to the task, and cost or risk of the change. Use the priorities defined by `review`; a priority alone does not decide disposition.
+For each finding, consider severity, evidence basis, scenario, consequence, relationship to the task, and cost or risk of the change; severity alone does not decide disposition.
 
 - **Fix now:** a violated requirement or a substantiated significant defect in the requested work, including a material risk caused or made reachable by the change. A low-impact issue in scope can also be worth fixing when the remedy is clear and does not alter agreed behavior.
 - **Investigate:** an uncertain claim with a potentially material consequence. Ask the reviewer to clarify or safely reproduce it under `review`, or run a targeted check (directly or via the worker); distinguish an unresolved risk from a confirmed defect.

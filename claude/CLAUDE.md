@@ -1,27 +1,18 @@
 @~/.config/opencode/AGENTS.md
 
-# Claude Code delegation
+# Claude Code
 
-Choose the subagent role by the task: `my:scout`, `my:researcher`, `my:reviewer`,
-`my:worker`, or `my:e2e-verifier`. Give each agent the task, relevant file paths,
-constraints, and completion criteria. Ask it to return findings with paths and line
-references rather than full files.
-
-Models from other providers require Pi or OpenCode; ask the user before switching
-tools or substituting a Claude model.
-
-Use skills from the `my` plugin by their registered names, such as `my:find-docs`.
+- Subagents: choose by job (`my:scout`, `my:researcher`, `my:reviewer`, `my:worker`, `my:e2e-verifier`) rather than built-in generic agents.
+- Plugin skills: invoke by registered name (e.g., `my:find-docs`, `my:delegation`).
 
 ## Model aliases
 
-When the user names a Claude model for a subagent, pass it as `model` and set `effort`
-from this table. The model name selects only the model; choose the agent by the job.
-A reasoning level from the user overrides the default.
+When the user names a Claude model for a subagent, still choose the agent by the job, and explicitly pass both `model` and `effort` from this table (unless the user specifies another effort level). When no model is requested, leave both unset so the agent's own defaults apply.
 
 Effort variants: low/medium/high/xhigh/max
 
-| Alias  | `model`  | Default `effort` |
-| ------ | -------- | ---------------- |
-| Haiku  | `haiku`  | high             |
-| Sonnet | `sonnet` | high             |
-| Opus   | `opus`   | medium           |
+| Alias  | `model`  | `effort` |
+| ------ | -------- | -------- |
+| Haiku  | `haiku`  | high     |
+| Sonnet | `sonnet` | high     |
+| Opus   | `opus`   | medium   |

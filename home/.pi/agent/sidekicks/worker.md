@@ -2,7 +2,7 @@
 name: worker
 model: openai-codex/gpt-6.2-sol
 thinking: low
-description: Implementation agent. Changes code, docs, or config within a given scope. Pass the goal, scope, constraints, and done criteria.
+description: General execution and implementation agent. Makes changes and runs commands or checks within an assigned scope.
 systemPromptMode: append
 inheritProjectContext: true
 inheritGlobalContext: true

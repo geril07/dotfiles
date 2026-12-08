@@ -1,0 +1,41 @@
+---
+name: t3-delegation
+description: Load only inside T3 Code (when T3 Code orchestration instructions or `delegate_task` are available), whenever delegating work to subagents.
+---
+
+# T3 Code Delegation
+
+Applies only inside T3 Code (alongside the `delegation` skill and T3 Code orchestration instructions).
+
+Inside T3 Code, always delegate subagents via `delegate_task` (after `orchestrator_capabilities`) with explicit `target.providerInstanceId`, `target.model`, and `target.options` — never via native subagent tools unless the user explicitly asks for a native subagent.
+
+## Roles
+
+Choose the role by the job. In the `delegate_task` `task` brief, state the role and tell the child to load and follow its skill (when present), e.g., `You are acting as a scout. Load the \`scout\` skill and follow it.`
+
+| Role           | Skill        | `delegate_task` `role` | Default model |
+| -------------- | ------------ | ---------------------- | ------------- |
+| `scout`        | `scout`      | `research`             | `Deepseek`    |
+| `researcher`   | `research`   | `research`             | `Deepseek`    |
+| `reviewer`     | `review`     | `review`               | `Sol` (`high`)|
+| `e2e-verifier` | `e2e-verify` | `test`                 | `Deepseek`    |
+| `worker`       | —            | `implementation`       | `Deepseek`    |
+
+- Use `scout` for local codebase search and `researcher` for external research (docs, GitHub, web).
+- If the user names a model alias or sets a thread-level model policy, it overrides the role's default model.
+
+## Model aliases
+
+Resolve aliases (whether from the user or from the Roles table above) via this table:
+
+- Always pass `target.providerInstanceId`, `target.model`, and `target.options` explicitly.
+- Use the default `options` below unless overridden by the Roles table or the user (override the model's thinking option key; check `orchestrator_capabilities` for valid values).
+- If the target provider is disabled or the model is unavailable in `orchestrator_capabilities`, report it and stop rather than substituting another provider or model.
+
+| Alias    | `providerInstanceId` | `model`                           | Default `options`             |
+| -------- | -------------------- | --------------------------------- | ----------------------------- |
+| Sol      | `opencode`           | `openai/gpt-6.2-sol`              | `{"variant": "medium"}`       |
+| Terra    | `opencode`           | `openai/gpt-6.1-terra`            | `{"variant": "xhigh"}`        |
+| Deepseek | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
+| Neon     | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |
+| Hydrogen | `antigravity`        | `gemini-4-hydrogen`               | `{"thought_level": "high"}`   |

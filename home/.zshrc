@@ -43,16 +43,19 @@ alias ld="lazydocker"
 alias nvide="neovide"
 alias vim="nvim"
 
-# Keep the agents at normal priority; lower only heavy child commands.
-# Shims go before mise activate paths: those are fixed to the launch directory,
-# and agent commands do not run the prompt hook when they cd to another project.
-AGENT_PATH="$HOME/.local/lowprio-bin:$HOME/.local/share/mise/shims"
+# Keep the agents themselves outside the cgroup; cap only the shells they spawn.
+# The agent gets the capped shell as $SHELL; non-interactive shells run in a
+# transient scope. mise shims stay first on PATH: mise activate paths are fixed
+# to the launch directory, and agent commands do not run the prompt hook when
+# they cd to another project.
+AGENT_SHELL="$HOME/.local/capped-bin/zsh"
+AGENT_PATH="$HOME/.local/share/mise/shims"
+alias opencode='SHELL=$AGENT_SHELL PATH="$AGENT_PATH:$PATH" command opencode'
+alias opencode2='SHELL=$AGENT_SHELL PATH="$AGENT_PATH:$PATH" command opencode2'
+alias agy='SHELL=$AGENT_SHELL PATH="$AGENT_PATH:$PATH" command agy'
+alias claude='SHELL=$AGENT_SHELL CLAUDE_CODE_SHELL=$AGENT_SHELL PATH="$AGENT_PATH:$PATH" command claude'
 alias pi='PATH="$AGENT_PATH:$PATH" command pi'
-alias opencode='PATH="$AGENT_PATH:$PATH" command opencode'
-alias opencode2='PATH="$AGENT_PATH:$PATH" command opencode2'
-alias agy='PATH="$AGENT_PATH:$PATH" command agy'
 alias codex='PATH="$AGENT_PATH:$PATH" command codex'
-alias claude='PATH="$AGENT_PATH:$PATH" command claude'
 
 # Agent resource scope; see ~/.config/zsh/capped.zsh.
 [[ -r ~/.config/zsh/capped.zsh ]] && source ~/.config/zsh/capped.zsh
@@ -79,6 +82,8 @@ ca() (
   mkdir -p -- "$CLAUDE_CONFIG_DIR" || return
 
   # Argument-based commands bypass the agent aliases above.
+  export SHELL="$AGENT_SHELL"
+  export CLAUDE_CODE_SHELL="$AGENT_SHELL"
   export PATH="${AGENT_PATH:+$AGENT_PATH:}$PATH"
   command "$@"
 )
@@ -132,10 +137,10 @@ export SYSTEMD_LESS=FRXMK
 # Arguments, or a launch from inside Herdr, pass straight through.
 herdr() {
   if (( $# )) || [[ -n $HERDR_ENV ]]; then
-    command herdr "$@"
+    PATH="$AGENT_PATH:$PATH" command herdr "$@"
     return
   fi
-  command python3 "$HOME/my/dotfiles/bin/herdr-open-project.py" "$PWD" || command herdr
+  command python3 "$HOME/my/dotfiles/bin/herdr-open-project.py" "$PWD" || PATH="$AGENT_PATH:$PATH" command herdr
 }
 
 tn() {

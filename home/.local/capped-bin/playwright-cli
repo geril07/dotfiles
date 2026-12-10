@@ -1,0 +1,43 @@
+#!/bin/sh
+# Keep playwright-cli and its detached daemon in their own budget.
+set -u
+
+capped_bin_dir=${CAPPED_BIN_DIR:-$HOME/.local/capped-bin}
+. "$capped_bin_dir/_capped.sh"
+
+_capped_strip_path_dir "$capped_bin_dir"
+real=$(command -v playwright-cli 2>/dev/null) || {
+  printf >&2 "capped: playwright-cli not found outside $capped_bin_dir\n"
+  exit 127
+}
+
+if [ -n "${CAPPED_PLAYWRIGHT_ACTIVE:-}" ]; then
+  exec "$real" "$@"
+fi
+
+if _capped_global_off; then
+  exec "$real" "$@"
+fi
+
+case " $* " in
+  *" --help "*|*" -h "*|*" --version "*|*" -v "*) exec "$real" "$@" ;;
+esac
+
+if ! _capped_has_systemd; then
+  exec "$real" "$@"
+fi
+
+unit="agent-playwright-$(_capped_id)"
+exec systemd-run --user --scope --quiet --collect --expand-environment=no \
+  --unit="$unit" \
+  --description="capped playwright-cli" \
+  --slice=capped-playwright.slice \
+  --setenv=CAPPED_PLAYWRIGHT_ACTIVE=1 \
+  -p "MemoryHigh=${CAPPED_PLAYWRIGHT_MEMORY_HIGH:-3G}" \
+  -p "MemoryMax=${CAPPED_PLAYWRIGHT_MEMORY_MAX:-4G}" \
+  -p "MemorySwapMax=${CAPPED_PLAYWRIGHT_MEMORY_SWAP_MAX:-1G}" \
+  -p "CPUQuota=${CAPPED_PLAYWRIGHT_CPU_QUOTA:-200%}" \
+  -p "TasksMax=${CAPPED_PLAYWRIGHT_TASKS_MAX:-1024}" \
+  -p "OOMPolicy=kill" \
+  -p "TimeoutStopSec=15s" \
+  -- "$real" "$@"

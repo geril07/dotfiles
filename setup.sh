@@ -99,6 +99,49 @@ if [ -d "$agy_config_source" ]; then
     done
 fi
 
+# capped-bin holds the agent shell entry point and the Playwright shim. Link
+# each file so the tracked tree stays the source of truth.
+capped_bin_source="$PWD/home/.local/capped-bin"
+capped_bin_destination="$HOME/.local/capped-bin"
+if [ -d "$capped_bin_source" ]; then
+    mkdir -p "$capped_bin_destination"
+    for item in "$capped_bin_source"/*; do
+        [ -e "$item" ] || continue
+        name=$(basename "$item")
+        destination="$capped_bin_destination/$name"
+        if [ -L "$destination" ]; then
+            ln -sfn "$item" "$destination"
+        elif [ -e "$destination" ]; then
+            echo "'$name' already exists and is not a symlink; skipping."
+        else
+            ln -s "$item" "$destination"
+        fi
+    done
+fi
+
+# Desktop entries tracked in home/.local/share/applications. Link each file so
+# local overrides stay in the repo; generated entries stay local.
+desktop_source="$PWD/home/.local/share/applications"
+desktop_destination="$HOME/.local/share/applications"
+if [ -d "$desktop_source" ]; then
+    mkdir -p "$desktop_destination"
+    for item in "$desktop_source"/*.desktop; do
+        [ -e "$item" ] || continue
+        name=$(basename "$item")
+        destination="$desktop_destination/$name"
+        if [ -L "$destination" ]; then
+            ln -sfn "$item" "$destination"
+        elif [ -e "$destination" ]; then
+            echo "'$name' already exists and is not a symlink; skipping."
+        else
+            ln -s "$item" "$destination"
+        fi
+    done
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$desktop_destination" >/dev/null 2>&1 || true
+    fi
+fi
+
 # capped owns its systemd slice. Ask the tool to install itself so the unit
 # definition stays in capped.zsh; setup.sh only calls the public command.
 capped_module="$HOME/.config/zsh/capped.zsh"

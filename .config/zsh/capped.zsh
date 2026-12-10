@@ -20,11 +20,25 @@
 : ${AGENT_STOP_ON_EXIT:=0}         # keep dev servers after the agent exits
 
 # Aggregate slice budget; `capped install` writes this to
-# ~/.config/systemd/user/capped.slice.
+# ~/.config/systemd/user/capped.slice. CPUWeight makes the whole agent workload
+# yield to other user slices under contention; CPUQuota is the hard ceiling.
 _capped_slice_props=(
+  "CPUWeight=50"
   "MemoryHigh=10G"
   "MemoryMax=12G"
   "MemorySwapMax=4G"
+  "CPUQuota=800%"
+  "TasksMax=8192"
+)
+
+# Playwright gets its own budget inside capped.slice. `capped install` writes
+# this to ~/.config/systemd/user/capped-playwright.slice.
+_capped_playwright_slice_props=(
+  "MemoryHigh=3G"
+  "MemoryMax=4G"
+  "MemorySwapMax=1G"
+  "CPUQuota=200%"
+  "TasksMax=1024"
 )
 
 _capped_size() {
@@ -147,7 +161,7 @@ _capped_tune() {
 
   if (( ${#props} == 0 )); then
     systemctl --user show "$unit" \
-      -p Id,MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksCurrent,TasksMax,OOMPolicy
+      -p Id,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksCurrent,TasksMax,OOMPolicy
     return
   fi
 
@@ -173,6 +187,40 @@ _capped_ps() {
     fi
   done
   print -r -- 'use: capped tune --unit <unit>'
+}
+
+_capped_global_file() {
+  print -r -- "${XDG_STATE_HOME:-$HOME/.local/state}/capped/global-off"
+}
+
+_capped_global() {
+  local action=${1:-status}
+  local file=$(_capped_global_file)
+  case $action in
+    off)
+      mkdir -p -- "${file:h}" || return
+      : >| "$file" || return
+      print -r -- "capped: global off ($file)"
+      ;;
+    on)
+      rm -f -- "$file" || return
+      print -r -- 'capped: global on'
+      ;;
+    status)
+      if [[ -e $file ]]; then
+        print -r -- "capped: global off ($file)"
+      elif [[ -n ${CAPPED_GLOBAL_OFF:-} ]]; then
+        print -r -- 'capped: global off (CAPPED_GLOBAL_OFF in this shell)'
+      else
+        print -r -- 'capped: global on'
+      fi
+      _capped_ps
+      ;;
+    *)
+      print -u2 'usage: capped global on|off|status'
+      return 2
+      ;;
+  esac
 }
 
 _capped_stop() {
@@ -219,6 +267,7 @@ _capped_stop() {
 _capped_install() {
   local dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
   local file=$dir/capped.slice
+  local pwfile=$dir/capped-playwright.slice
 
   mkdir -p -- "$dir" || return
   {
@@ -233,10 +282,53 @@ _capped_install() {
   } >| "$file" || return
   chmod 600 -- "$file" || return
 
+  {
+    print -r -- '# Managed by `capped install`; edit ~/.config/zsh/capped.zsh.'
+    print -r -- '[Unit]'
+    print -r -- 'Description=capped Playwright budget'
+    print -r -- ''
+    print -r -- '[Slice]'
+    print -r -- 'MemoryAccounting=yes'
+    print -r -- 'CPUAccounting=yes'
+    print -r -l -- "${_capped_playwright_slice_props[@]}"
+  } >| "$pwfile" || return
+  chmod 600 -- "$pwfile" || return
+
   systemctl --user daemon-reload || return
   systemctl --user start capped.slice 2>/dev/null || true
+  systemctl --user start capped-playwright.slice 2>/dev/null || true
   systemctl --user set-property --runtime capped.slice "${_capped_slice_props[@]}" || return
-  systemctl --user show capped.slice -p Id,MemoryHigh,MemoryMax,MemorySwapMax
+  systemctl --user set-property --runtime capped-playwright.slice "${_capped_playwright_slice_props[@]}" || return
+  systemctl --user show capped.slice capped-playwright.slice \
+    -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
+}
+
+_capped_slice() {
+  local target=capped.slice
+  local -a props=()
+  local q t
+
+  while (( $# )); do
+    case $1 in
+      --playwright) target=capped-playwright.slice; shift ;;
+      mem=*) props+=( "MemoryMax=$(_capped_size "${1#mem=}")" ); shift ;;
+      high=*) props+=( "MemoryHigh=$(_capped_size "${1#high=}")" ); shift ;;
+      swap=*) props+=( "MemorySwapMax=$(_capped_swap_size "${1#swap=}")" ); shift ;;
+      cpu=*) q=$(_capped_cpu "${1#cpu=}") || return; props+=( "CPUQuota=$q" ); shift ;;
+      tasks=*) t=${1#tasks=}; [[ $t == off ]] && t=infinity; props+=( "TasksMax=$t" ); shift ;;
+      *) print -u2 "capped slice: unknown property: $1"; return 2 ;;
+    esac
+  done
+
+  if (( ${#props} == 0 )); then
+    systemctl --user show "$target" \
+      -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
+    return
+  fi
+
+  systemctl --user set-property --runtime "$target" "${props[@]}" || return
+  systemctl --user show "$target" \
+    -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
 }
 
 _capped_usage() {
@@ -252,8 +344,10 @@ _capped_usage() {
   print -r -- ''
   print -r -- '       capped install'
   print -r -- '       capped tune [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [tasks=N] [--unit UNIT]'
+  print -r -- '       capped slice [--playwright] [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [tasks=N]'
   print -r -- '       capped ps'
   print -r -- '       capped stop [--unit UNIT] [--all]'
+  print -r -- '       capped global on|off|status'
 }
 
 capped() {
@@ -263,8 +357,10 @@ capped() {
     -h|--help) _capped_usage; return 0 ;;
     install) shift; _capped_install "$@"; return ;;
     tune) shift; _capped_tune "$@"; return ;;
+    slice) shift; _capped_slice "$@"; return ;;
     ps) shift; _capped_ps "$@"; return ;;
     stop) shift; _capped_stop "$@"; return ;;
+    global) shift; _capped_global "$@"; return ;;
   esac
 
   local high=${AGENT_MEMORY_HIGH:-5G}

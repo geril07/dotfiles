@@ -1,3 +1,14 @@
 #!/bin/sh
+# T3's shells and the agents it spawns inherit $SHELL; non-interactive shells
+# then run in a capped scope. Keep mise shims first: agent commands do not run
+# the prompt hook when they cd to another project.
+PATH="$HOME/.local/share/mise/shims:$PATH"
+SHELL="$HOME/.local/capped-bin/zsh"
+export PATH SHELL
+
+# A T3 started from inside a capped shell must not hand its "already capped"
+# markers to agents: they would disable capping for every command.
+unset CAP_ACTIVE CAPPED_SCOPE
+
 # Chromium's Windows-style middle-click autoscroll is off on Linux; enable it for T3 Code.
 exec /opt/t3code-bin/AppRun --enable-blink-features=MiddleClickAutoscroll --test-type "$@"

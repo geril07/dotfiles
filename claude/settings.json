@@ -10,7 +10,7 @@
   },
   "env": {
     "CLAUDE_CODE_SCROLL_SPEED": "3",
-    "CLAUDE_CODE_SHELL": "/bin/bash",
+    "CLAUDE_CODE_SHELL": "/home/geril/.local/capped-bin/zsh",
     "DISABLE_AUTOUPDATER": "1"
   },
   "attribution": {

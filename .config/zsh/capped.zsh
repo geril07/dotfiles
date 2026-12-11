@@ -83,6 +83,87 @@ _capped_cpu() {
   fi
 }
 
+# systemd prints byte counts; infinity and [not set] mean something else.
+_capped_human_bytes() {
+  local v=$1 suffix
+  local -i base w t
+  if [[ -z $v || $v == '[not set]' ]]; then
+    print -r -- '-'
+    return
+  elif [[ $v == infinity ]]; then
+    print -r -- 'inf'
+    return
+  elif [[ $v != <-> ]]; then
+    print -r -- "$v"
+    return
+  fi
+  if (( v >= 1073741824 )); then
+    base=1073741824; suffix=G
+  elif (( v >= 1048576 )); then
+    base=1048576; suffix=M
+  elif (( v >= 1024 )); then
+    base=1024; suffix=K
+  else
+    print -r -- "$v"
+    return
+  fi
+  w=$(( v / base ))
+  t=$(( (v % base) * 10 / base ))
+  if (( t == 0 || w >= 10 )); then
+    print -r -- "${w}${suffix}"
+  else
+    print -r -- "${w}.${t}${suffix}"
+  fi
+}
+
+# Integer tenths to "5" or "5.6".
+_capped_tenths() {
+  local -i t=$1
+  (( t < 0 )) && t=0
+  if (( t % 10 == 0 )); then
+    print -r -- "$(( t / 10 ))"
+  else
+    print -r -- "$(( t / 10 )).$(( t % 10 ))"
+  fi
+}
+
+# Live CPU ceiling from the unit's quota; the kernel enforces the same number.
+_capped_quota_cores() {
+  local v=$1 part
+  local -i us=0
+  if [[ -z $v || $v == '[not set]' || $v == infinity ]]; then
+    print -r -- 'off'
+    return
+  fi
+  for part in ${(s: :)v}; do
+    case $part in
+      *ms) us=$(( us + ${part%ms} * 1000 )) ;;
+      *min) us=$(( us + ${part%min} * 60000000 )) ;;
+      *h) us=$(( us + ${part%h} * 3600000000 )) ;;
+      *s) us=$(( us + ${part%s} * 1000000 )) ;;
+      *) print -r -- "$v"; return ;;
+    esac
+  done
+  _capped_tenths $(( us / 100000 ))
+}
+
+_capped_print_props() {
+  local line k v
+  while IFS= read -r line; do
+    if [[ -z $line ]]; then
+      print -r -- ''
+      continue
+    fi
+    k=${line%%=*}
+    v=${line#*=}
+    case $k in
+      MemoryCurrent|MemoryHigh|MemoryMax|MemorySwapCurrent|MemorySwapMax)
+        v=$(_capped_human_bytes "$v") ;;
+    esac
+    print -r -- "$k=$v"
+  done
+}
+
 _capped_tmux_dir() {
   print -r -- "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/capped-tmux-${1%.scope}"
 }
@@ -145,6 +226,17 @@ _capped_tune() {
       high=*) props+=( "MemoryHigh=$(_capped_size "${1#high=}")" ); shift ;;
       swap=*) props+=( "MemorySwapMax=$(_capped_swap_size "${1#swap=}")" ); shift ;;
       cpu=*) q=$(_capped_cpu "${1#cpu=}") || return; props+=( "CPUQuota=$q" ); shift ;;
+      cpuweight=*)
+        q=${1#cpuweight=}
+        if [[ $q == off || $q == 0 ]]; then
+          props+=( 'CPUWeight=' )
+        elif [[ $q == <-> ]]; then
+          props+=( "CPUWeight=$q" )
+        else
+          print -u2 "capped tune: invalid cpuweight: $q (use 1-10000 or off)"
+          return 2
+        fi
+        shift ;;
       tasks=*) t=${1#tasks=}; [[ $t == off ]] && t=infinity; props+=( "TasksMax=$t" ); shift ;;
       *) print -u2 "capped tune: unknown property: $1"; return 2 ;;
     esac
@@ -161,13 +253,15 @@ _capped_tune() {
 
   if (( ${#props} == 0 )); then
     systemctl --user show "$unit" \
-      -p Id,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksCurrent,TasksMax,OOMPolicy
+      -p Id,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksCurrent,TasksMax,OOMPolicy |
+      _capped_print_props
     return
   fi
 
   systemctl --user set-property --runtime "$unit" "${props[@]}" || return
   systemctl --user show "$unit" \
-    -p Id,MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksCurrent,TasksMax,OOMPolicy
+    -p Id,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksCurrent,TasksMax,OOMPolicy |
+    _capped_print_props
 }
 
 _capped_ps() {
@@ -186,7 +280,180 @@ _capped_ps() {
       print -r -- "$u"
     fi
   done
-  print -r -- 'use: capped tune --unit <unit>'
+  print -r -- 'use: capped top, or capped tune --unit <unit>'
+}
+
+_capped_top_render() {
+  local show_now=$1
+
+  local -a slices=( capped.slice capped-playwright.slice )
+  local -a scopes=( ${(f)"$(_capped_units)"} )
+  scopes=( ${scopes:#} )
+  local -a all=( "${slices[@]}" "${scopes[@]}" )
+  local props=Id,Slice,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax
+  props+=,MemorySwapCurrent,MemorySwapMax,TasksCurrent,TasksMax,CPUUsageNSec,CPUQuotaPerSecUSec
+
+  local -A d=()
+  local out line u=
+  out=$(systemctl --user show "${all[@]}" -p "$props" 2>/dev/null)
+  for line in ${(f)out}; do
+    if [[ -z $line ]]; then
+      u=
+      continue
+    fi
+    [[ $line == Id=* ]] && u=${line#Id=}
+    [[ -n $u ]] && d[$u:${line%%=*}]=${line#*=}
+  done
+
+  local -a e_unit=() e_indent=()
+  local parent s
+  for parent in "${slices[@]}"; do
+    e_unit+=( "$parent" )
+    e_indent+=( '' )
+    for s in "${scopes[@]}"; do
+      if [[ ${d[$s:Slice]:-} == $parent ]]; then
+        e_unit+=( "$s" )
+        e_indent+=( '  ' )
+      fi
+    done
+  done
+  for s in "${scopes[@]}"; do
+    if [[ -z ${d[$s:Slice]:-} ]]; then
+      e_unit+=( "$s" )
+      e_indent+=( '  ' )
+    fi
+  done
+
+  local -i now_us=0 dt_us=0 delta
+  local etime=${EPOCHREALTIME:-} frac
+  if [[ -n $etime ]]; then
+    frac=${etime#*.}
+    frac=${frac[1,6]}
+    while (( ${#frac} < 6 )); do
+      frac+=0
+    done
+    now_us=$(( ${etime%%.*} * 1000000 + frac ))
+  fi
+  [[ -n $_capped_top_at && $_capped_top_at != 0 ]] && dt_us=$(( now_us - _capped_top_at ))
+
+  local -a r_name=() r_cpu=() r_now=() r_w=() r_mem=() r_high=() r_swap=() r_tasks=()
+  local -i i
+  local cpu mem memmax high swap swapmax tasks tasksmax weight now cpuns
+  for (( i = 1; i <= ${#e_unit}; i++ )); do
+    u=${e_unit[i]}
+    cpu=$(_capped_quota_cores "${d[$u:CPUQuotaPerSecUSec]:-}")
+    mem=$(_capped_human_bytes "${d[$u:MemoryCurrent]:-}")
+    memmax=$(_capped_human_bytes "${d[$u:MemoryMax]:-}")
+    high=$(_capped_human_bytes "${d[$u:MemoryHigh]:-}")
+    swap=$(_capped_human_bytes "${d[$u:MemorySwapCurrent]:-}")
+    swapmax=$(_capped_human_bytes "${d[$u:MemorySwapMax]:-}")
+    tasks=${d[$u:TasksCurrent]:-}
+    tasksmax=${d[$u:TasksMax]:-}
+    [[ -z $tasks || $tasks == '[not set]' ]] && tasks=-
+    [[ -z $tasksmax || $tasksmax == '[not set]' ]] && tasksmax=-
+    weight=${d[$u:CPUWeight]:-}
+    [[ -z $weight || $weight == '[not set]' ]] && weight=-
+
+    now=-
+    if (( show_now )); then
+      cpuns=${d[$u:CPUUsageNSec]:-}
+      if [[ $cpuns == <-> && -n ${_capped_top_prev[$u]:-} && $dt_us -gt 0 ]]; then
+        delta=$(( cpuns - _capped_top_prev[$u] ))
+        (( delta < 0 )) && delta=0
+        now=$(_capped_tenths $(( delta / 1000 * 10 / dt_us )))
+      fi
+      [[ $cpuns == <-> ]] && _capped_top_prev[$u]=$cpuns
+    fi
+
+    r_name+=( "${e_indent[i]}${u}" )
+    r_cpu+=( "$cpu" )
+    r_now+=( "$now" )
+    r_w+=( "$weight" )
+    r_mem+=( "$mem/$memmax" )
+    r_high+=( "$high" )
+    r_swap+=( "$swap/$swapmax" )
+    r_tasks+=( "$tasks/$tasksmax" )
+  done
+
+  local -i nw=4
+  for u in "${r_name[@]}"; do
+    (( ${#u} > nw )) && nw=${#u}
+  done
+
+  local gstate=on
+  [[ -e $(_capped_global_file) || -n ${CAPPED_GLOBAL_OFF:-} ]] && gstate=off
+  print -r -- "capped  global=$gstate  scopes=${#scopes}  $(date '+%H:%M:%S')"
+  print -r -- ''
+  if (( show_now )); then
+    printf "%-${nw}s  %-5s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
+      UNIT CPU NOW WEIGHT MEM HIGH SWAP TASKS
+    for (( i = 1; i <= ${#r_name}; i++ )); do
+      printf "%-${nw}s  %-5s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
+        "${r_name[i]}" "${r_cpu[i]}" "${r_now[i]}" "${r_w[i]}" \
+        "${r_mem[i]}" "${r_high[i]}" "${r_swap[i]}" "${r_tasks[i]}"
+    done
+  else
+    printf "%-${nw}s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
+      UNIT CPU WEIGHT MEM HIGH SWAP TASKS
+    for (( i = 1; i <= ${#r_name}; i++ )); do
+      printf "%-${nw}s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
+        "${r_name[i]}" "${r_cpu[i]}" "${r_w[i]}" \
+        "${r_mem[i]}" "${r_high[i]}" "${r_swap[i]}" "${r_tasks[i]}"
+    done
+  fi
+  print -r -- ''
+  print -r -- 'cpu: cores; now: cores used since last refresh; memory and swap: current/max'
+
+  (( now_us > 0 )) && _capped_top_at=$now_us
+}
+
+_capped_top() {
+  local watch=0 interval=2
+  while (( $# )); do
+    case $1 in
+      -h|--help)
+        print -r -- 'usage: capped top [-w|--watch [SECONDS]] [-n|--interval SECONDS]'
+        return 0 ;;
+      -w|--watch)
+        watch=1
+        shift
+        if [[ $1 == <-> ]]; then
+          interval=$1
+          shift
+        fi ;;
+      -n|--interval)
+        (( $# >= 2 )) || { print -u2 'capped top: --interval requires a value'; return 2; }
+        interval=$2
+        shift 2 ;;
+      *)
+        print -u2 "capped top: unknown option: $1"
+        return 2 ;;
+    esac
+  done
+
+  if [[ $interval != <-> ]] || (( interval < 1 )); then
+    print -u2 'capped top: interval must be a positive number of seconds'
+    return 2
+  fi
+
+  typeset -gA _capped_top_prev=()
+  typeset -g _capped_top_at=''
+  zmodload zsh/datetime 2>/dev/null
+
+  if (( ! watch )) || [[ ! -t 1 ]]; then
+    _capped_top_render 0
+    return
+  fi
+
+  (
+    print -rn -- $'\e[2J\e[H'
+    while true; do
+      print -rn -- $'\e[H\e[J'
+      _capped_top_render 1
+      sleep "$interval"
+    done
+  )
+  print -r -- ''
 }
 
 _capped_global_file() {
@@ -300,7 +567,8 @@ _capped_install() {
   systemctl --user set-property --runtime capped.slice "${_capped_slice_props[@]}" || return
   systemctl --user set-property --runtime capped-playwright.slice "${_capped_playwright_slice_props[@]}" || return
   systemctl --user show capped.slice capped-playwright.slice \
-    -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
+    -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax |
+    _capped_print_props
 }
 
 _capped_slice() {
@@ -315,6 +583,17 @@ _capped_slice() {
       high=*) props+=( "MemoryHigh=$(_capped_size "${1#high=}")" ); shift ;;
       swap=*) props+=( "MemorySwapMax=$(_capped_swap_size "${1#swap=}")" ); shift ;;
       cpu=*) q=$(_capped_cpu "${1#cpu=}") || return; props+=( "CPUQuota=$q" ); shift ;;
+      cpuweight=*)
+        q=${1#cpuweight=}
+        if [[ $q == off || $q == 0 ]]; then
+          props+=( 'CPUWeight=' )
+        elif [[ $q == <-> ]]; then
+          props+=( "CPUWeight=$q" )
+        else
+          print -u2 "capped slice: invalid cpuweight: $q (use 1-10000 or off)"
+          return 2
+        fi
+        shift ;;
       tasks=*) t=${1#tasks=}; [[ $t == off ]] && t=infinity; props+=( "TasksMax=$t" ); shift ;;
       *) print -u2 "capped slice: unknown property: $1"; return 2 ;;
     esac
@@ -322,13 +601,15 @@ _capped_slice() {
 
   if (( ${#props} == 0 )); then
     systemctl --user show "$target" \
-      -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
+      -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax |
+      _capped_print_props
     return
   fi
 
   systemctl --user set-property --runtime "$target" "${props[@]}" || return
   systemctl --user show "$target" \
-    -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax
+    -p Id,CPUWeight,MemoryHigh,MemoryMax,MemorySwapMax,CPUQuotaPerSecUSec,TasksMax |
+    _capped_print_props
 }
 
 _capped_usage() {
@@ -343,8 +624,9 @@ _capped_usage() {
   print -r -- '      --shared-tmux   use the caller tmux server'
   print -r -- ''
   print -r -- '       capped install'
-  print -r -- '       capped tune [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [tasks=N] [--unit UNIT]'
-  print -r -- '       capped slice [--playwright] [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [tasks=N]'
+  print -r -- '       capped tune [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [cpuweight=N|off] [tasks=N] [--unit UNIT]'
+  print -r -- '       capped slice [--playwright] [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [cpuweight=N|off] [tasks=N]'
+  print -r -- '       capped top [-w [SECONDS]]'
   print -r -- '       capped ps'
   print -r -- '       capped stop [--unit UNIT] [--all]'
   print -r -- '       capped global on|off|status'
@@ -358,6 +640,7 @@ capped() {
     install) shift; _capped_install "$@"; return ;;
     tune) shift; _capped_tune "$@"; return ;;
     slice) shift; _capped_slice "$@"; return ;;
+    top) shift; _capped_top "$@"; return ;;
     ps) shift; _capped_ps "$@"; return ;;
     stop) shift; _capped_stop "$@"; return ;;
     global) shift; _capped_global "$@"; return ;;

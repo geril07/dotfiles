@@ -1,7 +1,7 @@
 {
   "shellPath": "~/.local/capped-bin/zsh",
   "deviceId": "16cff299-b925-4422-8381-68b7851400dd",
-  "lastChangelogVersion": "1.7.0",
+  "lastChangelogVersion": "1.8.0",
   "tuiMode": "fullscreen",
   "fullscreenWheelScrollLines": 3,
   "defaultProvider": "openai-codex",

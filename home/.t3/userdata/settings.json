@@ -31,6 +31,10 @@
     {
       "provider": "claude_work",
       "model": "claude-opus-5-5"
+    },
+    {
+      "provider": "opencode",
+      "model": "openai/gpt-6-luna"
     }
   ],
   "providerModelPreferences": {
@@ -1818,7 +1822,6 @@
         "openrouter/openai/gpt-6-astra-pro",
         "openai/gpt-6-astra-ultrafast",
         "openrouter/openai/gpt-6-luna",
-        "openai/gpt-6-luna",
         "opencode-go/gpt-6-luna",
         "openai/gpt-6-luna-fast",
         "openrouter/openai/gpt-6-luna-pro",
@@ -2045,7 +2048,10 @@
         "opencode/tinsel-alpha-free",
         "huggingface/ByteDance-Seed/UI-TARS-1.5-7B",
         "huggingface/dphn/Dolphin-Mistral-24B-Venice-Edition",
-        "openrouter/mistralai/voxtral-small-24b-2507"
+        "openrouter/mistralai/voxtral-small-24b-2507",
+        "openrouter/meta/muse-ember-1.1:free",
+        "opencode-go/muse-ember-1.1-free",
+        "opencode/muse-ember-1.1-free"
       ],
       "modelOrder": [
         "claude-code/claude-haiku-5-5",

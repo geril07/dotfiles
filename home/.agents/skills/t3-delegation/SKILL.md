@@ -34,6 +34,7 @@ Resolve aliases (whether from the user or from the Roles table above) via this t
 
 | Alias    | `providerInstanceId` | `model`                           | Default `options`             |
 | -------- | -------------------- | --------------------------------- | ----------------------------- |
+| Luna     | `opencode`           | `openai/gpt-6-luna-fast`          | `{"variant": "xhigh"}`        |
 | Sol      | `opencode`           | `openai/gpt-6.2-sol`              | `{"variant": "medium"}`       |
 | Terra    | `opencode`           | `openai/gpt-6.1-terra`            | `{"variant": "xhigh"}`        |
 | Deepseek | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |

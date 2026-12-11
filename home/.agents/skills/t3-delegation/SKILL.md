@@ -13,13 +13,13 @@ Inside T3 Code, always delegate subagents via `delegate_task` (after `orchestrat
 
 Choose the role by the job. In the `delegate_task` `task` brief, state the role and tell the child to load and follow its skill (when present), e.g., `You are acting as a scout. Load the \`scout\` skill and follow it.`
 
-| Role           | Skill        | `delegate_task` `role` | Default model |
-| -------------- | ------------ | ---------------------- | ------------- |
-| `scout`        | `scout`      | `research`             | `Deepseek`    |
-| `researcher`   | `research`   | `research`             | `Deepseek`    |
-| `reviewer`     | `review`     | `review`               | `Sol` (`high`)|
-| `e2e-verifier` | `e2e-verify` | `test`                 | `Deepseek`    |
-| `worker`       | —            | `implementation`       | `Deepseek`    |
+| Role           | Skill        | `delegate_task` `role` | Default model  |
+| -------------- | ------------ | ---------------------- | -------------- |
+| `scout`        | `scout`      | `scout`                | `Deepseek`     |
+| `researcher`   | `research`   | `research`             | `Deepseek`     |
+| `reviewer`     | `review`     | `review`               | `Sol` (`high`) |
+| `e2e-verifier` | `e2e-verify` | `test`                 | `Deepseek`     |
+| `worker`       | —            | `implementation`       | `Deepseek`     |
 
 - Use `scout` for local codebase search and `researcher` for external research (docs, GitHub, web).
 - If the user names a model alias or sets a thread-level model policy, it overrides the role's default model.

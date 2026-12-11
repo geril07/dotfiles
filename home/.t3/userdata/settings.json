@@ -35,6 +35,10 @@
     {
       "provider": "opencode",
       "model": "openai/gpt-6-luna"
+    },
+    {
+      "provider": "opencode",
+      "model": "openai/gpt-6.3-astra"
     }
   ],
   "providerModelPreferences": {

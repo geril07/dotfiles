@@ -2,9 +2,9 @@
 # Read overrides on each launch so already-running clients see changes.
 _capped_load() {
   case $1 in
-    scope) budget=(cpu 5 high 5G mem 6G swap 2G tasks 4096 cpuweight off) ;;
-    capped.slice) budget=(cpu 8 high 10G mem 12G swap 4G tasks 8192 cpuweight 50) ;;
-    capped-playwright.slice) budget=(cpu 2 high 3G mem 4G swap 1G tasks 1024 cpuweight off) ;;
+    scope) budget=(cpu 5 high off mem 6G swap 2G tasks 4096 cpuweight off) ;;
+    capped.slice) budget=(cpu 8 high off mem 12G swap 4G tasks 8192 cpuweight 50) ;;
+    capped-playwright.slice) budget=(cpu 2 high off mem 4G swap 1G tasks 1024 cpuweight off) ;;
   esac
   local file key value
   saved_file=${XDG_STATE_HOME:-$HOME/.local/state}/capped/$1
@@ -589,7 +589,7 @@ _capped_budget() {
 _capped_usage() {
   print -r -- 'usage: capped [options] <command> [args...]'
   print -r -- '  -m, --mem SIZE      hard memory limit (0/off = unlimited)'
-  print -r -- '      --high SIZE     soft limit (with -m defaults to max)'
+  print -r -- '      --high SIZE     soft limit (default: off)'
   print -r -- '      --swap SIZE     swap/zram limit (0 = no swap, off = unlimited)'
   print -r -- '  -c, --cpu QUOTA     CPU: 8 = 800%, off = unlimited'
   print -r -- '  -n, --name NAME     unit name suffix'
@@ -682,7 +682,7 @@ capped() {
 
   # An explicit max override also drops the soft limit unless --high was given.
   if (( max_set )) && (( ! high_set )); then
-    high=$max
+    high=off
   fi
 
   local -a props

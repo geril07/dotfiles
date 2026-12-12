@@ -18,8 +18,8 @@ Choose the role by the job. In the `delegate_task` `task` brief, state the role 
 | `scout`        | `scout`      | `scout`                | `Deepseek`     |
 | `researcher`   | `research`   | `research`             | `Deepseek`     |
 | `reviewer`     | `review`     | `review`               | `Sol` (`high`) |
-| `e2e-verifier` | `e2e-verify` | `test`                 | `Deepseek`     |
-| `worker`       | —            | `implementation`       | `Deepseek`     |
+| `e2e-verifier` | `e2e-verify` | `e2e-verify`           | `Deepseek`     |
+| `worker`       | —            | `work`                 | `Deepseek`     |
 
 - Use `scout` for local codebase search and `researcher` for external research (docs, GitHub, web).
 - If the user names a model alias or sets a thread-level model policy, it overrides the role's default model.
@@ -36,6 +36,7 @@ Resolve aliases (whether from the user or from the Roles table above) via this t
 | -------- | -------------------- | --------------------------------- | ----------------------------- |
 | Luna     | `opencode`           | `openai/gpt-6-luna-fast`          | `{"variant": "xhigh"}`        |
 | Sol      | `opencode`           | `openai/gpt-6.2-sol`              | `{"variant": "medium"}`       |
+| Astra    | `opencode`           | `openai/gpt-6.3-astra`            | `{"variant": "low"}`          |
 | Terra    | `opencode`           | `openai/gpt-6.1-terra`            | `{"variant": "xhigh"}`        |
 | Deepseek | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
 | Neon     | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |

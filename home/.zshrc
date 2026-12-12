@@ -57,7 +57,7 @@ alias claude='SHELL=$AGENT_SHELL CLAUDE_CODE_SHELL=$AGENT_SHELL PATH="$AGENT_PAT
 alias pi='PATH="$AGENT_PATH:$PATH" command pi'
 alias codex='PATH="$AGENT_PATH:$PATH" command codex'
 
-# Agent resource scope; see ~/.config/zsh/capped.zsh.
+# Per-job and shared resource limits.
 [[ -r ~/.config/zsh/capped.zsh ]] && source ~/.config/zsh/capped.zsh
 
 ca() (

@@ -7,13 +7,12 @@ source "${0:A:h:h}/capped.zsh"
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/capped-test.XXXXXXXX")
 export XDG_CACHE_HOME="$test_dir/cache"
 unset CAPPED_SCOPE
-AGENT_TMUX_ISOLATE=1
 
 cleanup() {
   local file unit cg
   for file in "$test_dir"/*.scope(N); do
     unit=$(<"$file")
-    if [[ $unit == agent-capped-test-*.scope ]]; then
+    if [[ $unit == capped-capped-test-*.scope ]]; then
       if command systemctl --user stop "$unit" 2>/dev/null ||
         { cg=$(command systemctl --user show "$unit" -p ControlGroup --value 2>/dev/null) &&
           [[ -z $cg ]]; }; then
@@ -33,7 +32,7 @@ fail() {
 }
 
 systemctl() {
-  if [[ $2 == show && $3 == agent-capped-test-*.scope && $4 == -p && $5 == ControlGroup ]]; then
+  if [[ $2 == show && $3 == capped-capped-test-*.scope && $4 == -p && $5 == ControlGroup ]]; then
     if [[ ${CAPPED_TEST_CONTROLGROUP_ERROR:-0} == 1 ]]; then
       return 1
     elif [[ ${CAPPED_TEST_STALE_CGROUP:-0} == 1 ]]; then

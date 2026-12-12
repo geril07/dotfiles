@@ -1,4 +1,36 @@
-# capped-bin
+# capped
+
+Source `~/.config/zsh/capped.zsh` (already in `.zshrc`) and run `capped install`
+once to install the two systemd user slices. `setup.sh` does this automatically.
+
+```zsh
+capped scope                       # current and saved limits for new jobs
+capped slice                       # shared budget, including Playwright
+capped slice --playwright          # browser budget within that budget
+capped scope cpu=4                 # temporary, only affects future jobs
+capped scope cpu=5 --default       # save and apply this setting
+capped slice cpu=6                 # immediately affects all capped jobs
+capped slice --playwright cpu=2 --default
+capped reset                       # discard temporary scope and slice settings
+capped -c 3 pnpm build             # override for one job
+capped -c off make                 # only the shared CPU ceiling applies
+capped top -w                      # live kernel limits and usage
+capped ps                          # scopes and private tmux directories
+capped tune --unit <unit> cpu=3    # adjust one running job
+```
+
+`cpu=5` means 500% CPU time, not pinning to five cores. `mem`, `high` and
+`swap` take sizes like `6G` (bare integers mean GiB). `high` throttles before
+the hard `mem` limit. `swap=0` disables swap. `off` removes a limit. `tasks`
+and `cpuweight` are also configurable.
+
+Saved settings live in `$XDG_STATE_HOME/capped` (default `~/.local/state/capped`).
+Temporary overrides live in `$XDG_RUNTIME_DIR/capped` until reset or the user
+runtime directory is cleared, e.g. on reboot. `--default` saves only the
+specified keys. Reset doesn't change individual running scopes or the global
+switch. `capped install` regenerates the slice files from saved settings.
+
+## Automatic shells
 
 Agent shell entry point. Whitelisted apps get `~/.local/capped-bin/zsh` as
 `$SHELL`; the agent itself is never put in a capped scope, only the
@@ -28,26 +60,12 @@ Inside a capped scope the shim directory stays first on `PATH`, so a nested
 `playwright-cli` still reaches its own slice even when the caller has a real
 one earlier on `PATH`.
 
-Limits are read from these environment variables when set:
-
-```text
-CAPPED_CMD_MEMORY_HIGH=5G
-CAPPED_CMD_MEMORY_MAX=6G
-CAPPED_CMD_MEMORY_SWAP_MAX=2G
-CAPPED_CMD_CPU_QUOTA=500%
-CAPPED_CMD_TASKS_MAX=4096
-
-CAPPED_PLAYWRIGHT_MEMORY_HIGH=3G
-CAPPED_PLAYWRIGHT_MEMORY_MAX=4G
-CAPPED_PLAYWRIGHT_MEMORY_SWAP_MAX=1G
-CAPPED_PLAYWRIGHT_CPU_QUOTA=200%
-CAPPED_PLAYWRIGHT_TASKS_MAX=1024
-```
-
-The aggregate budgets live in `capped.slice` and `capped-playwright.slice`,
-installed by `capped install`. `capped.slice` also has `CPUWeight=50`, so the
-whole agent workload yields to other user slices under contention; `CPUQuota`
-is the hard ceiling.
+Manual and automatic jobs use the same `capped scope` settings and private
+tmux server directories. To reconnect from another shell, use the directory
+from `capped ps`: `env -u TMUX TMUX_TMPDIR=<dir> tmux attach`. Explicit
+`capped --shared-tmux` uses the caller's server, whose processes may be
+outside the budget. Work delegated to external services such as Docker also
+uses the service's limits.
 
 Known gaps:
 

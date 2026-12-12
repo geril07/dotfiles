@@ -27,17 +27,14 @@ if ! _capped_has_systemd; then
   exec "$real" "$@"
 fi
 
-unit="agent-playwright-$(_capped_id)"
+unit="capped-playwright-$(_capped_id)"
+# The slice owns the combined limits, including already running daemons.
 exec systemd-run --user --scope --quiet --collect --expand-environment=no \
   --unit="$unit" \
   --description="capped playwright-cli" \
   --slice=capped-playwright.slice \
   --setenv=CAPPED_PLAYWRIGHT_ACTIVE=1 \
-  -p "MemoryHigh=${CAPPED_PLAYWRIGHT_MEMORY_HIGH:-3G}" \
-  -p "MemoryMax=${CAPPED_PLAYWRIGHT_MEMORY_MAX:-4G}" \
-  -p "MemorySwapMax=${CAPPED_PLAYWRIGHT_MEMORY_SWAP_MAX:-1G}" \
-  -p "CPUQuota=${CAPPED_PLAYWRIGHT_CPU_QUOTA:-200%}" \
-  -p "TasksMax=${CAPPED_PLAYWRIGHT_TASKS_MAX:-1024}" \
+  --setenv="CAPPED_SCOPE=$unit.scope" \
   -p "OOMPolicy=kill" \
   -p "TimeoutStopSec=15s" \
   -- "$real" "$@"

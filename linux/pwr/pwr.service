@@ -1,0 +1,18 @@
+[Unit]
+Description=Restore CPU frequency preset on boot, power changes and resume
+After=power-profiles-daemon.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/bin/pwr --watch
+Restart=on-failure
+RestartSec=5
+StateDirectory=pwr
+RuntimeDirectory=pwr
+RuntimeDirectoryPreserve=restart
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/sys/devices/system/cpu/cpufreq
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical.target

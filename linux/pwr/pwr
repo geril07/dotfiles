@@ -1,0 +1,234 @@
+#!/usr/bin/python3 -I
+"""CPU ceilings for the Ryzen 7 8845HS, independent of the desktop power profile."""
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+
+PRESETS = {"eco": None, "balanced": 4000000, "responsive": 4200000,
+           "perf": 4600000, "full": None}
+CPU = Path("/sys/devices/system/cpu/cpufreq")
+BOOST = CPU / "boost"
+DEFAULT = Path("/var/lib/pwr/default")
+OVERRIDE = Path("/run/pwr/override")
+INSTALLED = "/usr/local/bin/pwr"
+
+
+def now():
+    # Count time asleep, but ignore wall-clock corrections.
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def desired():
+    default = DEFAULT.read_text().strip() if DEFAULT.exists() else "eco"
+    try:
+        name, deadline = OVERRIDE.read_text().split()
+    except FileNotFoundError:
+        return default, default, None
+    deadline = float(deadline)
+    if deadline and deadline <= now():
+        return default, default, None
+    return default, name, deadline
+
+
+def write_state(path, value):
+    tmp = path.with_suffix(".new")
+    tmp.write_text(value + "\n")
+    tmp.replace(path)
+
+
+def policies():
+    paths = sorted(CPU.glob("policy[0-9]*"))
+    if not paths or not all((p / "amd_pstate_max_freq").exists() for p in paths):
+        raise RuntimeError("Expected AMD P-State CPU policies")
+    return paths
+
+
+def target(policy, name):
+    if name == "full":
+        return int((policy / "amd_pstate_max_freq").read_text())
+    if name == "eco":
+        return int((policy / "cpuinfo_max_freq").read_text())
+    return PRESETS[name]
+
+
+def matches(name, paths):
+    enabled = str(int(name != "eco"))
+    return BOOST.read_text().strip() == enabled and all(
+        (p / "boost").read_text().strip() == enabled
+        and int((p / "scaling_max_freq").read_text()) == target(p, name)
+        for p in paths
+    )
+
+
+def apply(name):
+    paths = policies()
+    enabled = str(int(name != "eco"))
+    if matches(name, paths):
+        return
+    for _ in range(3):
+        if BOOST.read_text().strip() != enabled:
+            BOOST.write_text(enabled + "\n")
+            time.sleep(0.5)
+        # PPD can change per-policy boost without changing the global switch.
+        for p in paths:
+            if (p / "boost").read_text().strip() != enabled:
+                (p / "boost").write_text(enabled + "\n")
+        for p in paths:
+            limit = target(p, name)
+            if int((p / "scaling_max_freq").read_text()) != limit:
+                (p / "scaling_max_freq").write_text(f"{limit}\n")
+        # Boost and frequency writes can settle asynchronously on amd-pstate.
+        time.sleep(0.25)
+        if matches(name, paths):
+            time.sleep(0.5)
+            if matches(name, paths):
+                return
+    raise RuntimeError(f"CPU policies did not settle on {name}; check `pwr`")
+
+
+def change(name=None, persist=False, seconds=None):
+    with (OVERRIDE.parent / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        default, previous, deadline = desired()
+        selected = default if name == "reset" else name or previous
+        try:
+            apply(selected)
+            if persist:
+                write_state(DEFAULT, selected)
+            if persist or name == "reset" or (name is None and deadline is None):
+                OVERRIDE.unlink(missing_ok=True)
+                return None
+            elif name is not None:
+                deadline = now() + seconds if seconds else 0
+                write_state(OVERRIDE, f"{selected} {deadline}")
+            return deadline
+        except (OSError, RuntimeError):
+            apply(previous)
+            raise
+
+
+def status():
+    default, name, deadline = desired()
+    paths = policies()
+    duration = "default" if deadline is None else "until reboot"
+    if deadline:
+        duration = f"{max(0, round(deadline - now()))}s left"
+    print(f"Preset     {name} ({duration})\nDefault    {default}")
+    print("Profile   ", subprocess.check_output(["powerprofilesctl", "get"], text=True).strip())
+    supplies = Path("/sys/class/power_supply").glob("*/online")
+    print("Power     ", "AC" if any(int(p.read_text()) for p in supplies) else "battery")
+    limits = sorted({int((p / "scaling_max_freq").read_text()) for p in paths})
+    print("Boost     ", "on" if int(BOOST.read_text()) else "off")
+    print("Ceiling   ", ", ".join(f"{limit/1e6:.3f} GHz" for limit in limits))
+    for hw in Path("/sys/class/hwmon").glob("hwmon*"):
+        label = {"k10temp": "CPU", "amdgpu": "iGPU"}.get((hw / "name").read_text().strip())
+        if label and (hw / "temp1_input").exists():
+            print(f"{label:11}{int((hw / 'temp1_input').read_text()) / 1000:.1f}°C")
+    if not matches(name, paths):
+        print("Warning: hardware settings differ from the selected preset.")
+
+
+def watch():
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    timer = None
+
+    def reconcile():
+        nonlocal timer
+        if timer is not None:
+            GLib.source_remove(timer)
+            timer = None
+        try:
+            deadline = change()
+            if deadline:
+                timer = GLib.timeout_add(max(1, int((deadline - now()) * 1000)), expire)
+        except (OSError, RuntimeError) as err:
+            print(f"pwr: {err}", file=sys.stderr)
+            timer = GLib.timeout_add_seconds(30, expire)
+        return False
+
+    def expire():
+        nonlocal timer
+        timer = None
+        return reconcile()
+
+    def event(conn, sender, path, interface, signal, params, data):
+        if signal == "PrepareForSleep" and params.unpack()[0]:
+            return
+        if signal == "PropertiesChanged":
+            _, changed, invalid = params.unpack()
+            if not {"OnBattery", "ActiveProfile"}.intersection(changed.keys() | set(invalid)):
+                return
+        # Let the power daemon finish its own policy writes first.
+        GLib.timeout_add(1000, reconcile)
+
+    ppd = "org.freedesktop.UPower.PowerProfiles"
+    for sender, path, interface, signal, arg in [
+        ("org.freedesktop.UPower", "/org/freedesktop/UPower",
+         "org.freedesktop.DBus.Properties", "PropertiesChanged", "org.freedesktop.UPower"),
+        (ppd, "/org/freedesktop/UPower/PowerProfiles",
+         "org.freedesktop.DBus.Properties", "PropertiesChanged", ppd),
+        ("org.freedesktop.DBus", "/org/freedesktop/DBus",
+         "org.freedesktop.DBus", "NameOwnerChanged", ppd),
+        ("org.freedesktop.login1", "/org/freedesktop/login1",
+         "org.freedesktop.login1.Manager", "PrepareForSleep", None),
+    ]:
+        bus.signal_subscribe(sender, interface, signal, path, arg,
+                             Gio.DBusSignalFlags.NONE, event, None)
+
+    monitor = Gio.File.new_for_path(str(OVERRIDE.parent)).monitor_directory(
+        Gio.FileMonitorFlags.NONE, None)
+
+    def updated(monitor, file, other, kind):
+        if file.get_path() == str(OVERRIDE):
+            reconcile()
+
+    monitor.connect("changed", updated)
+    reconcile()
+    GLib.MainLoop().run()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("preset", choices=[*PRESETS, "reset"], nargs="?")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--default", action="store_true", help="save as boot default and apply")
+    options.add_argument("--for", dest="duration", metavar="30m", help="override for 1s to 7d")
+    args = parser.parse_args()
+    if not args.preset or args.preset == "reset":
+        if args.default or args.duration is not None:
+            parser.error("select a preset with --default or --for")
+    if not args.preset:
+        return status()
+    seconds = None
+    if args.duration is not None:
+        match = re.fullmatch(r"([1-9][0-9]{0,5})([smhd])", args.duration)
+        if not match:
+            parser.error("use a duration like 30m or 2h")
+        seconds = int(match[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[match[2]]
+        if seconds > 604800:
+            parser.error("maximum duration is 7d")
+    if os.geteuid():
+        os.execv("/usr/bin/sudo", ["sudo", INSTALLED, *sys.argv[1:]])
+    if subprocess.call(["systemctl", "is-active", "--quiet", "pwr.service"]):
+        parser.error("start pwr.service first")
+    change(args.preset, args.default, seconds)
+    status()
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["--watch"] and os.geteuid() == 0:
+            watch()
+        else:
+            main()
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"pwr: {error}")

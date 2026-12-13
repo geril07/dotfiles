@@ -30,6 +30,13 @@ runtime directory is cleared, e.g. on reboot. `--default` saves only the
 specified keys. Reset doesn't change individual running scopes or the global
 switch. `capped install` regenerates the slice files from saved settings.
 
+`capped top` shows memory PSI (`full avg10`) for each slice and scope.
+With `systemd-oomd` running, only the shared `capped.slice` requests monitoring:
+above 25% for 10s, oomd can kill a descendant workload, including Playwright.
+The duration override requires systemd 257+. Check `oomctl dump` for active
+policies. New scopes use `OOMPolicy=kill` so a kernel OOM kills the group
+instead of leaving workers behind.
+
 ## Automatic shells
 
 Agent shell entry point. Whitelisted apps get `~/.local/capped-bin/zsh` as

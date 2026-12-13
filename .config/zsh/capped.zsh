@@ -267,7 +267,7 @@ _capped_top_render() {
   local -a scopes=( ${(f)"$(_capped_units)"} )
   scopes=( ${scopes:#} )
   local -a all=( "${slices[@]}" "${scopes[@]}" )
-  local props=Id,Slice,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax
+  local props=Id,Slice,ControlGroup,CPUWeight,MemoryCurrent,MemoryHigh,MemoryMax
   props+=,MemorySwapCurrent,MemorySwapMax,TasksCurrent,TasksMax,CPUUsageNSec,CPUQuotaPerSecUSec
 
   local -A d=()
@@ -313,7 +313,8 @@ _capped_top_render() {
   fi
   [[ -n $_capped_top_at && $_capped_top_at != 0 ]] && dt_us=$(( now_us - _capped_top_at ))
 
-  local -a r_name=() r_cpu=() r_now=() r_w=() r_mem=() r_high=() r_swap=() r_tasks=()
+  local -a r_name=() r_cpu=() r_now=() r_w=() r_mem=() r_high=() r_swap=() r_tasks=() r_psi=()
+  local cg psi kind avg rest
   local -i i
   local cpu mem memmax high swap swapmax tasks tasksmax weight now cpuns
   for (( i = 1; i <= ${#e_unit}; i++ )); do
@@ -350,6 +351,17 @@ _capped_top_render() {
     r_high+=( "$high" )
     r_swap+=( "$swap/$swapmax" )
     r_tasks+=( "$tasks/$tasksmax" )
+    cg=${d[$u:ControlGroup]:-}
+    psi=-
+    if [[ -n $cg ]]; then
+      while read -r kind avg rest; do
+        if [[ $kind == full && $avg == avg10=* ]]; then
+          psi="${avg#avg10=}%"
+          break
+        fi
+      done 2>/dev/null < "/sys/fs/cgroup$cg/memory.pressure"
+    fi
+    r_psi+=( "$psi" )
   done
 
   local -i nw=4
@@ -362,24 +374,24 @@ _capped_top_render() {
   print -r -- "capped  global=$gstate  scopes=${#scopes}  $(date '+%H:%M:%S')"
   print -r -- ''
   if (( show_now )); then
-    printf "%-${nw}s  %-5s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
-      UNIT CPU NOW WEIGHT MEM HIGH SWAP TASKS
+    printf "%-${nw}s  %-5s  %-5s  %-6s  %-13s %-5s  %-11s %-7s %s\n" \
+      UNIT CPU NOW WEIGHT MEM HIGH SWAP PSI TASKS
     for (( i = 1; i <= ${#r_name}; i++ )); do
-      printf "%-${nw}s  %-5s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
+      printf "%-${nw}s  %-5s  %-5s  %-6s  %-13s %-5s  %-11s %-7s %s\n" \
         "${r_name[i]}" "${r_cpu[i]}" "${r_now[i]}" "${r_w[i]}" \
-        "${r_mem[i]}" "${r_high[i]}" "${r_swap[i]}" "${r_tasks[i]}"
+        "${r_mem[i]}" "${r_high[i]}" "${r_swap[i]}" "${r_psi[i]}" "${r_tasks[i]}"
     done
   else
-    printf "%-${nw}s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
-      UNIT CPU WEIGHT MEM HIGH SWAP TASKS
+    printf "%-${nw}s  %-5s  %-6s  %-13s %-5s  %-11s %-7s %s\n" \
+      UNIT CPU WEIGHT MEM HIGH SWAP PSI TASKS
     for (( i = 1; i <= ${#r_name}; i++ )); do
-      printf "%-${nw}s  %-5s  %-6s  %-13s %-5s  %-11s %s\n" \
+      printf "%-${nw}s  %-5s  %-6s  %-13s %-5s  %-11s %-7s %s\n" \
         "${r_name[i]}" "${r_cpu[i]}" "${r_w[i]}" \
-        "${r_mem[i]}" "${r_high[i]}" "${r_swap[i]}" "${r_tasks[i]}"
+        "${r_mem[i]}" "${r_high[i]}" "${r_swap[i]}" "${r_psi[i]}" "${r_tasks[i]}"
     done
   fi
   print -r -- ''
-  print -r -- 'cpu: cores; now: cores used since last refresh; memory and swap: current/max'
+  print -r -- 'cpu: cores; now: cores used since last refresh; memory and swap: current/max; PSI: memory full avg10'
 
   (( now_us > 0 )) && _capped_top_at=$now_us
 }
@@ -566,6 +578,10 @@ _capped_budget() {
   if [[ $target != scope ]]; then
     if [[ $action == (install|save) ]]; then
       _capped_props "${(@kv)saved}" || return
+      if [[ $target == capped.slice ]]; then
+        props+=( ManagedOOMMemoryPressure=kill ManagedOOMMemoryPressureLimit=25%
+                 ManagedOOMMemoryPressureDurationSec=10s )
+      fi
       _capped_write "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$target" \
         '# Managed by capped install and capped slice --default' \
         '[Slice]' MemoryAccounting=yes CPUAccounting=yes "${props[@]}" || return
@@ -722,7 +738,7 @@ capped() {
   mkdir -p -- "$state_dir" || return
   print -r -- "$unit_scope" >| "$state_dir/last"
 
-  props+=( "OOMPolicy=continue" "Delegate=yes" "TimeoutStopSec=15s" )
+  props+=( "OOMPolicy=kill" "Delegate=yes" "TimeoutStopSec=15s" )
 
   local -a prop_args=()
   local p
@@ -767,6 +783,6 @@ capped() {
     fi
   fi
 
-  (( rc == 137 )) && print -u2 'capped: command exited with SIGKILL; if this was OOM, check `capped ps` for surviving children'
+  (( rc == 137 )) && print -u2 'capped: exit 137 (possible SIGKILL); check the kernel and systemd-oomd journals for OOM'
   return $rc
 }

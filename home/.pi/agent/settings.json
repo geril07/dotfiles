@@ -59,7 +59,7 @@
   "enabledModels": [
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6-luna",
-    "openai-codex/gpt-6.2-astra",
+    "openai-codex/gpt-6.3-astra",
     "claude-bridge/claude-sonnet-5-5",
     "claude-bridge/claude-opus-5-5",
     "opencode-go/deepseek-v4.1-flash",

@@ -25,7 +25,7 @@ Thinking level variants: low/medium/high/xhigh/max
 | -------- | --------------------------------- | ---------------- |
 | Luna     | `openai-codex/gpt-6-luna`         | xhigh            |
 | Sol      | `openai-codex/gpt-6.2-sol`        | low              |
-| Astra    | `openai-codex/gpt-6.2-astra`      | medium           |
+| Astra    | `openai-codex/gpt-6.3-astra`      | medium           |
 | Sonnet   | `claude-bridge/claude-sonnet-5-5` | high             |
 | Opus     | `claude-bridge/claude-opus-5-5`   | medium           |
 | Haiku    | `claude-bridge/claude-haiku-5-5`  | high             |

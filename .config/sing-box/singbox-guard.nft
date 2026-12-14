@@ -20,6 +20,11 @@ table inet singbox_guard {
         # трафик, уходящий в TUN
         oifname { "proxy-tun", "throne-tun" } accept
 
+        # ответы хоста контейнерам: docker-proxy, DNS-резолвер, сервисы на хосте.
+        # Без этого политика drop съедает SYN-ACK в docker0/br-*, и контейнеры
+        # не могут ни достучаться до хоста, ни выйти в сеть через локальный прокси.
+        oifname { "docker0", "br-*" } accept
+
         # локалка
         oifname "wlp2s0" ip daddr 192.168.31.0/24 accept
         oifname "wlp2s0" ip daddr 224.0.0.0/24 accept

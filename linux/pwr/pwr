@@ -60,7 +60,8 @@ def target(policy, name):
 
 def matches(name, paths):
     enabled = str(int(name != "eco"))
-    return BOOST.read_text().strip() == enabled and all(
+    # The kernel rejects per-policy boost writes while the global switch is off.
+    return BOOST.read_text().strip() == "1" and all(
         (p / "boost").read_text().strip() == enabled
         and int((p / "scaling_max_freq").read_text()) == target(p, name)
         for p in paths
@@ -73,10 +74,9 @@ def apply(name):
     if matches(name, paths):
         return
     for _ in range(3):
-        if BOOST.read_text().strip() != enabled:
-            BOOST.write_text(enabled + "\n")
+        if BOOST.read_text().strip() != "1":
+            BOOST.write_text("1\n")
             time.sleep(0.5)
-        # PPD can change per-policy boost without changing the global switch.
         for p in paths:
             if (p / "boost").read_text().strip() != enabled:
                 (p / "boost").write_text(enabled + "\n")
@@ -125,7 +125,8 @@ def status():
     supplies = Path("/sys/class/power_supply").glob("*/online")
     print("Power     ", "AC" if any(int(p.read_text()) for p in supplies) else "battery")
     limits = sorted({int((p / "scaling_max_freq").read_text()) for p in paths})
-    print("Boost     ", "on" if int(BOOST.read_text()) else "off")
+    boosts = {int((p / "boost").read_text()) for p in paths}
+    print("Boost     ", "mixed" if len(boosts) > 1 else ("on" if 1 in boosts else "off"))
     print("Ceiling   ", ", ".join(f"{limit/1e6:.3f} GHz" for limit in limits))
     for hw in Path("/sys/class/hwmon").glob("hwmon*"):
         label = {"k10temp": "CPU", "amdgpu": "iGPU"}.get((hw / "name").read_text().strip())

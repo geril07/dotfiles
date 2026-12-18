@@ -3337,7 +3337,7 @@
           "sensitive": false
         }
       ],
-      "enabled": true,
+      "enabled": false,
       "usageAccess": "allowed",
       "config": {
         "binaryPath": "claude"
@@ -3353,7 +3353,7 @@
           "sensitive": false
         }
       ],
-      "enabled": true,
+      "enabled": false,
       "usageAccess": "allowed",
       "config": {
         "binaryPath": "claude",

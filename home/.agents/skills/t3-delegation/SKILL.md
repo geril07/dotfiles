@@ -41,3 +41,4 @@ Resolve aliases (whether from the user or from the Roles table above) via this t
 | Deepseek | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
 | Neon     | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |
 | Hydrogen | `antigravity`        | `gemini-4-hydrogen`               | `{"thought_level": "high"}`   |
+| Helium   | `antigravity`        | `gemini-helium`                   | `{"thought_level": "high"}`   |

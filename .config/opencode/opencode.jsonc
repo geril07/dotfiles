@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "shell": "/home/geril/.local/capped-bin/bash",
   "update": "disable",
   "share": "disabled",
   "compaction": {

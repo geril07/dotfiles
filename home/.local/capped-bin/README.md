@@ -39,18 +39,23 @@ instead of leaving workers behind.
 
 ## Automatic shells
 
-Agent shell entry point. Whitelisted apps get `~/.local/capped-bin/zsh` as
-`$SHELL`; the agent itself is never put in a capped scope, only the
-non-interactive shells it starts are.
+Agent shell entry points. Whitelisted apps get `~/.local/capped-bin/bash` (or
+`~/.local/capped-bin/zsh`) as `$SHELL`; the agent itself is never put in a
+capped scope, only the non-interactive shells it starts are.
 
-- `zsh`: a non-interactive shell runs in a transient scope under `capped.slice`.
-  Interactive shells run the real zsh untouched.
+- `bash`, `zsh`: a non-interactive shell runs in a transient scope under
+  `capped.slice`; the real interpreter is `/usr/bin/bash` or `/usr/bin/zsh`.
+  Interactive shells run the real shell untouched.
 - `playwright-cli`: always runs in a transient scope under
   `capped-playwright.slice`, so its detached daemon and Chromium stay there.
 
-The wrapper must stay named `zsh`: OpenCode, Claude Code, Antigravity and t3code
-detect the shell type by the executable name. The real interpreter is still
-`/usr/bin/zsh`.
+Each wrapper must be named for the shell it starts (`bash` or `zsh`): OpenCode,
+Claude Code, Antigravity and t3code detect the shell type by the executable
+name. `shell-wrapper` itself takes the shell name as its first argument.
+
+T3 Code's launcher sets `SHELL=~/.local/capped-bin/bash` for its agents and
+`T3CODE_TERMINAL_SHELL=/bin/zsh` for the integrated terminal, so the terminal
+gets the real interactive zsh rather than the wrapper.
 
 Global off switch: `capped global off` creates
 `~/.local/state/capped/global-off`; `capped global on` removes it, and

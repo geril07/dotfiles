@@ -1,5 +1,5 @@
 {
-  "shellPath": "~/.local/capped-bin/zsh",
+  "shellPath": "~/.local/capped-bin/bash",
   "deviceId": "16cff299-b925-4422-8381-68b7851400dd",
   "lastChangelogVersion": "1.8.0",
   "tuiMode": "fullscreen",

@@ -48,7 +48,7 @@ alias vim="nvim"
 # transient scope. mise shims stay first on PATH: mise activate paths are fixed
 # to the launch directory, and agent commands do not run the prompt hook when
 # they cd to another project.
-AGENT_SHELL="$HOME/.local/capped-bin/zsh"
+AGENT_SHELL="$HOME/.local/capped-bin/bash"
 AGENT_PATH="$HOME/.local/share/mise/shims"
 alias opencode='SHELL=$AGENT_SHELL PATH="$AGENT_PATH:$PATH" command opencode'
 alias opencode2='SHELL=$AGENT_SHELL PATH="$AGENT_PATH:$PATH" command opencode2'

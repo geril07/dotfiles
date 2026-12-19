@@ -1,6 +1,6 @@
 ---
-name: t3-delegation
-description: Load only inside T3 Code (when T3 Code orchestration instructions or `delegate_task` are available), whenever delegating work to subagents.
+name: t3code-delegation
+description: You must read this skill when working inside(and must not when outside) T3 Code(when there are t3 instructions in the context) and you are about using subagents.
 ---
 
 # T3 Code Delegation

@@ -18,6 +18,8 @@ Own the goal, decisions, coordination, and acceptance; delegate implementation a
 5. When independent black-box verification with saved evidence is requested or warranted by risk (e.g., cross-layer user flows, persistence, or complex UI), assign an e2e verifier to follow `e2e-verify` after `review-loop` stabilizes.
 6. Report what is complete, verification results when applicable, and material open issues or limitations. Keep current decisions and work state in context for long tasks and handoffs; do not create tracking files or external issues unless authorized.
 
+For now review-loop and e2e-verification are allowed only by user's explicit request for them.
+
 ## Direct work
 
 Read user requests, project guidance, plans, and agent reports as needed. To prepare one batch of work or triage one batch of results, you may also use one focused search or diff and read up to two targeted code excerpts across that phase. If understanding the code requires more investigation, delegate the question rather than extending the inspection.

@@ -3363,6 +3363,13 @@
     "antigravity": {
       "driver": "antigravity",
       "displayName": "Antigravity",
+      "environment": [
+        {
+          "name": "SHELL",
+          "value": "/home/geril/.local/capped-bin/bash",
+          "sensitive": false
+        }
+      ],
       "enabled": true,
       "usageAccess": "allowed"
     },

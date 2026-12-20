@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=OpenCode
-Exec=env SHELL=/home/geril/.local/capped-bin/bash /usr/bin/opencode-desktop %U
-Terminal=false
-Type=Application
-Icon=ai.opencode
-StartupWMClass=ai.opencode.desktop
-MimeType=x-scheme-handler/opencode;
-Categories=Development;

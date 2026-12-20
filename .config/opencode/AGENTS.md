@@ -12,7 +12,7 @@ _My preferences and environment facts. When a rule's reason does not fit the cas
 
 ## Scope
 
-- Answer questions; change files only when asked.
+- Do not edit files or change state unless explicitly asked; questions and problem reports mean investigate and answer, not fix.
 - Do the task plus the steps it obviously needs. Propose cleanups and next steps; I decide.
 - When the correct fix is larger than the request, stop and describe it. I decide whether to expand the scope.
 

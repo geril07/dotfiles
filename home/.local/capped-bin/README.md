@@ -53,9 +53,12 @@ Each wrapper must be named for the shell it starts (`bash` or `zsh`): OpenCode,
 Claude Code, Antigravity and t3code detect the shell type by the executable
 name. `shell-wrapper` itself takes the shell name as its first argument.
 
-T3 Code's launcher sets `SHELL=~/.local/capped-bin/bash` for its agents and
-`T3CODE_TERMINAL_SHELL=/bin/zsh` for the integrated terminal, so the terminal
-gets the real interactive zsh rather than the wrapper.
+T3 Code's launcher keeps `SHELL=/bin/zsh` and `T3CODE_TERMINAL_SHELL=/bin/zsh`
+for the integrated terminal rather than exporting the wrapper globally. Agents
+cap their shells through their own settings: OpenCode `shell`, Pi `shellPath`,
+Claude `CLAUDE_CODE_SHELL`, and Antigravity's T3 provider environment `SHELL`.
+OpenCode Desktop uses the session's `/bin/zsh` for its terminal; its config
+`shell` caps only the shell tool.
 
 Global off switch: `capped global off` creates
 `~/.local/state/capped/global-off`; `capped global on` removes it, and

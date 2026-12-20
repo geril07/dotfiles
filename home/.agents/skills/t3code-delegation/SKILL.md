@@ -1,13 +1,13 @@
 ---
 name: t3code-delegation
-description: You must read this skill when working inside(and must not when outside) T3 Code(when there are t3 instructions in the context) and you are about using subagents.
+description: Read inside T3 Code before any subagent or delegation call, including native subagent tools, and whenever choosing a model, provider, or options for a child or the user names a model, alias, or role for an agent. Contains the T3-only alias map, role defaults, and delegate_task rules; overrides general orchestration guidance that permits native subagents.
 ---
 
 # T3 Code Delegation
 
 Applies only inside T3 Code (alongside the `delegation` skill and T3 Code orchestration instructions).
 
-Inside T3 Code, always delegate subagents via `delegate_task` (after `orchestrator_capabilities`) with explicit `target.providerInstanceId`, `target.model`, and `target.options` — never via native subagent tools unless the user explicitly asks for a native subagent.
+Inside T3 Code, this skill overrides T3 Code orchestration instructions that permit native subagents when the child uses the parent's provider, model, or settings: always delegate subagents via `delegate_task` (after `orchestrator_capabilities`) with explicit `target.providerInstanceId`, `target.model`, and `target.options` — never via native subagent tools unless the user explicitly asks for a native subagent.
 
 ## Roles
 

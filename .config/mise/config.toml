@@ -26,6 +26,7 @@ yarn = "1"
 "npm:@playwright/cli" = "latest"
 "npm:tripo-cli" = "latest"
 bun = "latest"
+android-sdk = "24.0"
 
 [wrappers]
 opencode2 = "opencode"

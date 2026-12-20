@@ -1,14 +1,13 @@
 #!/bin/sh
-# T3's terminal and the agents it spawns inherit $SHELL; non-interactive shells
-# then run in a capped scope. Keep mise shims first: agent commands do not run
-# the prompt hook when they cd to another project.
+# Keep mise shims first: agent commands do not run the prompt hook when they
+# cd to another project. Agents cap their own shells; T3 itself keeps the real
+# shell so its integrated terminal does not inherit the wrapper.
 PATH="$HOME/.local/share/mise/shims:$PATH"
-SHELL="$HOME/.local/capped-bin/bash"
-CLAUDE_CODE_SHELL="$HOME/.local/capped-bin/bash"
+SHELL=/bin/zsh
 # The integrated terminal must get the real zsh: the wrapper's non-interactive
 # path is not meant for T3's PTY args (-o nopromptsp).
 T3CODE_TERMINAL_SHELL=/bin/zsh
-export PATH SHELL CLAUDE_CODE_SHELL T3CODE_TERMINAL_SHELL
+export PATH SHELL T3CODE_TERMINAL_SHELL
 
 # A T3 started from inside a capped shell must not hand its "already capped"
 # markers to agents: they would disable capping for every command.

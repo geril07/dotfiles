@@ -11,10 +11,10 @@ import sys
 import time
 
 
-PRESETS = {"eco": None, "balanced": 4000000, "responsive": 4200000,
+# eco caps at the nominal clock because cpuinfo_max_freq grows with boost.
+PRESETS = {"eco": 3801000, "balanced": 4000000, "responsive": 4200000,
            "perf": 4600000, "full": None}
 CPU = Path("/sys/devices/system/cpu/cpufreq")
-BOOST = CPU / "boost"
 DEFAULT = Path("/var/lib/pwr/default")
 OVERRIDE = Path("/run/pwr/override")
 INSTALLED = "/usr/local/bin/pwr"
@@ -53,38 +53,26 @@ def policies():
 def target(policy, name):
     if name == "full":
         return int((policy / "amd_pstate_max_freq").read_text())
-    if name == "eco":
-        return int((policy / "cpuinfo_max_freq").read_text())
     return PRESETS[name]
 
 
 def matches(name, paths):
-    enabled = str(int(name != "eco"))
-    # The kernel rejects per-policy boost writes while the global switch is off.
-    return BOOST.read_text().strip() == "1" and all(
-        (p / "boost").read_text().strip() == enabled
-        and int((p / "scaling_max_freq").read_text()) == target(p, name)
+    # PPD may turn boost off, clamping the visible limit to cpuinfo_max_freq.
+    return all(
+        int((p / "scaling_max_freq").read_text())
+        == min(target(p, name), int((p / "cpuinfo_max_freq").read_text()))
         for p in paths
     )
 
 
 def apply(name):
     paths = policies()
-    enabled = str(int(name != "eco"))
-    if matches(name, paths):
-        return
     for _ in range(3):
-        if BOOST.read_text().strip() != "1":
-            BOOST.write_text("1\n")
-            time.sleep(0.5)
+        # Always write the ceiling so its QoS request stays pinned even when
+        # the visible value already matches due to boost being off.
         for p in paths:
-            if (p / "boost").read_text().strip() != enabled:
-                (p / "boost").write_text(enabled + "\n")
-        for p in paths:
-            limit = target(p, name)
-            if int((p / "scaling_max_freq").read_text()) != limit:
-                (p / "scaling_max_freq").write_text(f"{limit}\n")
-        # Boost and frequency writes can settle asynchronously on amd-pstate.
+            (p / "scaling_max_freq").write_text(f"{target(p, name)}\n")
+        # Frequency writes can settle asynchronously on amd-pstate.
         time.sleep(0.25)
         if matches(name, paths):
             time.sleep(0.5)

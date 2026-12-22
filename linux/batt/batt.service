@@ -1,0 +1,17 @@
+[Unit]
+Description=Apply battery charge thresholds on boot, power changes and resume
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/bin/batt --watch
+Restart=on-failure
+RestartSec=5
+StateDirectory=batt
+RuntimeDirectory=batt
+RuntimeDirectoryPreserve=restart
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/sys/class/power_supply
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical.target

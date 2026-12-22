@@ -1,0 +1,334 @@
+#!/usr/bin/python3 -I
+"""Battery charge thresholds for this laptop."""
+
+import argparse
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+SUPPLIES = Path("/sys/class/power_supply")
+DEFAULT = Path("/var/lib/batt/config")
+OVERRIDE = Path("/run/batt/override")
+INSTALLED = "/usr/local/bin/batt"
+START = "charge_control_start_threshold"
+END = "charge_control_end_threshold"
+
+
+def pair(text):
+    fields = text.split()
+    if fields == ["off"]:
+        return 0, 100
+    if len(fields) == 2:
+        try:
+            start, end = (int(field) for field in fields)
+        except ValueError:
+            pass
+        else:
+            if 0 <= start < end <= 100:
+                return start, end
+    raise RuntimeError(f"invalid saved thresholds: {text!r}")
+
+
+def read_state(path):
+    try:
+        text = path.read_text().strip()
+    except FileNotFoundError:
+        return None
+    pair(text)
+    return text
+
+
+def desired():
+    default = read_state(DEFAULT) or "off"
+    override = read_state(OVERRIDE)
+    selected = override if override is not None else default
+    return selected, default, override is not None
+
+
+def write_state(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".new")
+    tmp.write_text(value + "\n")
+    tmp.replace(path)
+
+
+def battery():
+    for path in sorted(SUPPLIES.glob("*")):
+        if not (path / "type").is_file():
+            continue
+        if (path / "type").read_text().strip() != "Battery":
+            continue
+        if (path / START).is_file() and (path / END).is_file():
+            return path
+    raise RuntimeError("no battery with charge control thresholds found")
+
+
+def actual():
+    path = battery()
+    return int((path / START).read_text()), int((path / END).read_text())
+
+
+def apply(start, end):
+    path = battery()
+    start_path, end_path = path / START, path / END
+    for _ in range(3):
+        current_start = int(start_path.read_text())
+        current_end = int(end_path.read_text())
+        if (current_start, current_end) == (start, end):
+            return
+        # Keep start < end while writing: move whichever bound opens the range first.
+        if start < current_end:
+            start_path.write_text(f"{start}\n")
+            end_path.write_text(f"{end}\n")
+        else:
+            end_path.write_text(f"{end}\n")
+            start_path.write_text(f"{start}\n")
+        time.sleep(0.25)
+        if (int(start_path.read_text()), int(end_path.read_text())) == (start, end):
+            time.sleep(0.25)
+            if (int(start_path.read_text()), int(end_path.read_text())) == (start, end):
+                return
+    current_start, current_end = actual()
+    raise RuntimeError(
+        f"battery did not accept {start}-{end}% "
+        f"(hardware reports {current_start}-{current_end}%)"
+    )
+
+
+@contextmanager
+def locked():
+    OVERRIDE.parent.mkdir(parents=True, exist_ok=True)
+    with (OVERRIDE.parent / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def change(start=None, end=None, persist=False, off=False, reset=False):
+    with locked():
+        previous = actual()
+        if reset:
+            selected = read_state(DEFAULT) or "off"
+            target_start, target_end = pair(selected)
+        elif off:
+            selected = "off"
+            target_start, target_end = 0, 100
+        else:
+            target_start = previous[0] if start is None else start
+            target_end = previous[1] if end is None else end
+            if not 0 <= target_start < target_end <= 100:
+                if start is None and target_end <= previous[0]:
+                    raise RuntimeError(
+                        f"end {target_end}% must be greater than start {previous[0]}%; "
+                        "pass both values or lower start first"
+                    )
+                if end is None and target_start >= previous[1]:
+                    raise RuntimeError(
+                        f"start {target_start}% must be less than end {previous[1]}%; "
+                        "pass both values or raise end first"
+                    )
+                raise RuntimeError(
+                    f"expected 0 <= start < end <= 100, "
+                    f"got {target_start}% and {target_end}%"
+                )
+            selected = (
+                "off"
+                if (target_start, target_end) == (0, 100)
+                else f"{target_start} {target_end}"
+            )
+        try:
+            apply(target_start, target_end)
+            if reset:
+                OVERRIDE.unlink(missing_ok=True)
+            elif persist:
+                write_state(DEFAULT, selected)
+                OVERRIDE.unlink(missing_ok=True)
+            else:
+                write_state(OVERRIDE, selected)
+        except (OSError, RuntimeError):
+            try:
+                apply(*previous)
+            except (OSError, RuntimeError):
+                pass
+            raise
+
+
+def describe(start, end):
+    return "off (0-100 %)" if (start, end) == (0, 100) else f"{start}-{end} %"
+
+
+def status():
+    selected, default, override = desired()
+    start, end = pair(selected)
+    current = actual()
+    path = battery()
+    capacity = (path / "capacity").read_text().strip()
+    battery_state = (path / "status").read_text().strip().lower()
+    supplies = [p for p in SUPPLIES.glob("*/online") if p.exists()]
+    power = "AC" if any(int(p.read_text()) for p in supplies) else "battery"
+    origin = "until reboot" if override else "default"
+    print(f"Thresholds {describe(start, end)} ({origin})")
+    print(f"Default    {describe(*pair(default))}")
+    print(f"Battery    {capacity}% {battery_state}")
+    print(f"Power      {power}")
+    if current != (start, end):
+        print(
+            f"Warning: hardware thresholds are {describe(*current)}, "
+            f"expected {describe(start, end)}"
+        )
+
+
+def watch():
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    timer = None
+
+    def reconcile():
+        nonlocal timer
+        if timer is not None:
+            GLib.source_remove(timer)
+            timer = None
+        try:
+            with locked():
+                selected, _, _ = desired()
+                start, end = pair(selected)
+                apply(start, end)
+        except (OSError, RuntimeError) as err:
+            print(f"batt: {err}", file=sys.stderr)
+            timer = GLib.timeout_add_seconds(30, expire)
+        return False
+
+    def expire():
+        nonlocal timer
+        timer = None
+        return reconcile()
+
+    def event(conn, sender, path, interface, signal, params, data):
+        if signal == "PrepareForSleep" and params.unpack()[0]:
+            return
+        if signal == "PropertiesChanged":
+            _, changed, invalid = params.unpack()
+            if "OnBattery" not in changed.keys() | set(invalid):
+                return
+        GLib.timeout_add(1000, reconcile)
+
+    for sender, path, interface, signal, arg in [
+        ("org.freedesktop.UPower", "/org/freedesktop/UPower",
+         "org.freedesktop.DBus.Properties", "PropertiesChanged", "org.freedesktop.UPower"),
+        ("org.freedesktop.login1", "/org/freedesktop/login1",
+         "org.freedesktop.login1.Manager", "PrepareForSleep", None),
+    ]:
+        bus.signal_subscribe(
+            sender, interface, signal, path, arg, Gio.DBusSignalFlags.NONE, event, None
+        )
+
+    monitor = Gio.File.new_for_path(str(OVERRIDE.parent)).monitor_directory(
+        Gio.FileMonitorFlags.NONE, None
+    )
+
+    def updated(monitor, file, other, kind):
+        if file.get_path() == str(OVERRIDE):
+            reconcile()
+
+    monitor.connect("changed", updated)
+    reconcile()
+    GLib.MainLoop().run()
+
+
+def percent(text):
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}")
+    if not 0 <= value <= 100:
+        raise argparse.ArgumentTypeError("must be between 0 and 100")
+    return value
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=(
+            "examples:\n"
+            "  batt                 show thresholds and battery state\n"
+            "  batt 80              set end to 80% (start unchanged)\n"
+            "  batt 100             charge to full (start unchanged)\n"
+            "  batt 70 80           set start 70% and end 80%\n"
+            "  batt -s 60           set only the start threshold\n"
+            "  batt -e 100          set only the end threshold\n"
+            "  batt 70 80 --default save as boot default and apply\n"
+            "  batt off             disable the limit until reboot\n"
+            "  batt off --default   disable the limit persistently\n"
+            "  batt reset           drop the temporary change, apply the default\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("values", nargs="*", metavar="value",
+                        help="end only, or start end; or off / reset")
+    parser.add_argument("-s", "--start", type=percent, metavar="N",
+                        help="start threshold (percent)")
+    parser.add_argument("-e", "--end", type=percent, metavar="N",
+                        help="end threshold (percent)")
+    parser.add_argument("--default", action="store_true",
+                        help="save as boot default and apply")
+    args = parser.parse_args()
+
+    flags = args.start is not None or args.end is not None
+    if not args.values and not flags:
+        if args.default:
+            parser.error("--default requires thresholds or off")
+        return status()
+
+    action = None
+    if args.values and args.values[0] in ("off", "reset"):
+        action = args.values[0]
+        if len(args.values) != 1 or flags:
+            parser.error(f"{action} takes no other values")
+        if action == "reset" and args.default:
+            parser.error("reset takes no other arguments")
+    else:
+        if args.values and flags:
+            parser.error("use either positional values or --start/--end, not both")
+        numbers = []
+        for item in args.values:
+            try:
+                numbers.append(int(item))
+            except ValueError:
+                parser.error(f"invalid value {item!r}; use 0-100, off or reset")
+        if len(numbers) > 2:
+            parser.error("expected one value (end) or two values (start end)")
+        if any(not 0 <= number <= 100 for number in numbers):
+            parser.error("thresholds must be between 0 and 100")
+        if len(numbers) == 2:
+            args.start, args.end = numbers
+        elif len(numbers) == 1:
+            args.end = numbers[0]
+        if args.start is not None and args.end is not None and not args.start < args.end:
+            parser.error("expected start < end")
+
+    if os.geteuid():
+        os.execv("/usr/bin/sudo", ["sudo", INSTALLED, *sys.argv[1:]])
+    if subprocess.call(["systemctl", "is-active", "--quiet", "batt.service"]):
+        parser.error("start batt.service first")
+    if action == "reset":
+        change(reset=True)
+    elif action == "off":
+        change(off=True, persist=args.default)
+    else:
+        change(args.start, args.end, persist=args.default)
+    status()
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["--watch"] and os.geteuid() == 0:
+            watch()
+        else:
+            main()
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"batt: {error}")

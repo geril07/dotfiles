@@ -11,17 +11,16 @@ Inside T3 Code, this skill overrides T3 Code orchestration instructions that per
 
 ## Roles
 
-Choose the role by the job. In the `delegate_task` `task` brief, state the role and tell the child to load and follow its skill (when present), e.g., `You are acting as a scout. Load the \`scout\` skill and follow it.`
+Choose the role by the job. In the `delegate_task` `task` brief, state the role and tell the child to load and follow its skill (when present), e.g., `You are acting as a reviewer. Load the \`review\` skill and follow it.`
 
 | Role           | Skill        | `delegate_task` `role` | Default model |
 | -------------- | ------------ | ---------------------- | ------------- |
-| `scout`        | `scout`      | `scout`                | `Deepseek`    |
-| `researcher`   | `research`   | `research`             | `Deepseek`    |
+| `researcher`   | —            | `research`             | `Deepseek`    |
 | `reviewer`     | `review`     | `review`               | `Neon`        |
-| `e2e-verifier` | `e2e-verify` | `e2e-verify`           | `Deepseek`    |
-| `worker`       | —            | `work`                 | `Deepseek`    |
+| `e2e-verifier` | `e2e-verify` | `test`                 | `Deepseek`    |
+| `worker`       | —            | `implementation`       | `Deepseek`    |
 
-- Use `scout` for local codebase search and `researcher` for external research (docs, GitHub, web).
+- Use `researcher` for read-only local codebase and external research.
 - If the user names a model alias or sets a thread-level model policy, it overrides the role's default model.
 
 ## Model aliases
@@ -30,15 +29,15 @@ Resolve aliases (whether from the user or from the Roles table above) via this t
 
 - Always pass `target.providerInstanceId`, `target.model`, and `target.options` explicitly.
 - Use the default `options` below unless overridden by the Roles table or the user (override the model's thinking option key; check `orchestrator_capabilities` for valid values).
-- If the target provider is disabled or the model is unavailable in `orchestrator_capabilities`, report it and stop rather than substituting another provider or model.
+- Do not require models from this table to appear in `orchestrator_capabilities`'s short list; call `delegate_task` directly, and if the provider is disabled or `delegate_task` rejects it, report it and stop rather than substituting.
 
-| Alias    | `providerInstanceId` | `model`                           | Default `options`             |
-| -------- | -------------------- | --------------------------------- | ----------------------------- |
-| Luna     | `opencode`           | `openai/gpt-6-luna-fast`          | `{"variant": "xhigh"}`        |
-| Sol      | `opencode`           | `openai/gpt-6.2-sol`              | `{"variant": "medium"}`       |
-| Astra    | `opencode`           | `openai/gpt-6.3-astra`            | `{"variant": "low"}`          |
-| Terra    | `opencode`           | `openai/gpt-6.1-terra`            | `{"variant": "xhigh"}`        |
-| Deepseek | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
-| Neon     | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |
-| Hydrogen | `antigravity`        | `gemini-4-hydrogen`               | `{"thought_level": "high"}`   |
-| Helium   | `antigravity`        | `gemini-helium`                   | `{"thought_level": "high"}`   |
+| Alias      | `providerInstanceId` | `model`                           | Default `options`             |
+| ---------- | -------------------- | --------------------------------- | ----------------------------- |
+| Luna       | `opencode`           | `openai/gpt-6-luna-fast`          | `{"variant": "xhigh"}`        |
+| Sol        | `opencode`           | `openai/gpt-6.2-sol`              | `{"variant": "medium"}`       |
+| Astra      | `opencode`           | `openai/gpt-6.3-astra`            | `{"variant": "low"}`          |
+| Terra      | `opencode`           | `openai/gpt-6.1-terra`            | `{"variant": "xhigh"}`        |
+| Deepseek   | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
+| Kimi Flash | `opencode`           | `opencode-go/kimi-k3.2-flash`     | `{"variant": "high"}`         |
+| Neon       | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |
+| Helium     | `antigravity`        | `gemini-helium`                   | `{"thought_level": "high"}`   |

@@ -2,7 +2,7 @@
 
 # Claude Code
 
-- Subagents: choose by job (`my:scout`, `my:researcher`, `my:reviewer`, `my:worker`, `my:e2e-verifier`) rather than built-in generic agents.
+- Subagents: choose by job (`my:researcher`, `my:reviewer`, `my:worker`, `my:e2e-verifier`) rather than built-in generic agents.
 - Plugin skills: invoke by registered name (e.g., `my:find-docs`, `my:delegation`).
 
 ## Model aliases

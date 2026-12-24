@@ -49,19 +49,24 @@ if [ -d "$pi_source" ]; then
     fi
 fi
 
-# T3 keeps mutable app state under ~/.t3. Track only its server settings file.
-t3_settings_source="$PWD/home/.t3/userdata/settings.json"
-t3_settings_destination="$HOME/.t3/userdata/settings.json"
-if [ -f "$t3_settings_source" ]; then
-    mkdir -p "$(dirname "$t3_settings_destination")"
-    if [ -L "$t3_settings_destination" ]; then
-        echo "T3 settings path is already a symlink."
-    elif [ -e "$t3_settings_destination" ]; then
-        echo "T3 settings already exist; back them up and link manually."
-    else
-        ln -s "$t3_settings_source" "$t3_settings_destination"
-        echo "Symlink created for T3 server settings."
-    fi
+# T3 keeps mutable app state under ~/.t3. Track only its portable config files.
+t3_userdata_source="$PWD/home/.t3/userdata"
+t3_userdata_destination="$HOME/.t3/userdata"
+if [ -d "$t3_userdata_source" ]; then
+    mkdir -p "$t3_userdata_destination"
+    for item in settings.json keybindings.json client-settings.json; do
+        source_path="$t3_userdata_source/$item"
+        destination_path="$t3_userdata_destination/$item"
+        [ -f "$source_path" ] || continue
+        if [ -L "$destination_path" ]; then
+            echo "T3 '$item' path is already a symlink."
+        elif [ -e "$destination_path" ]; then
+            echo "T3 '$item' already exists; back it up and link manually."
+        else
+            ln -s "$source_path" "$destination_path"
+            echo "Symlink created for T3 '$item'."
+        fi
+    done
 fi
 
 # Antigravity (agy) reads global customizations from ~/.gemini/config. Link the

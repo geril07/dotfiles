@@ -15,6 +15,7 @@ _My preferences and environment facts. When a rule's reason does not fit the cas
 - Do not edit files or change state unless explicitly asked; questions and problem reports mean investigate and answer, not fix.
 - Do the task plus the steps it obviously needs. Propose cleanups and next steps; I decide.
 - When the correct fix is larger than the request, stop and describe it. I decide whether to expand the scope.
+- Before relying on a repository's default branch (current or other), fetch to check freshness: fast-forward only if the checkout is clean on the default branch with no local commits; otherwise leave the working tree untouched and either inspect the fetched remote ref or warn me it may be stale.
 
 ## Code & Architecture
 

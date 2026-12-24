@@ -6,7 +6,7 @@ A local plugin and an opt-in profile sync. Nothing changes until you run
 
 ## Layout
 
-- `plugin/`: the `my` plugin: skills, five agents, MCP servers, the extra-context hook, and the Herdr profile-resume hook.
+- `plugin/`: the `my` plugin: skills, four agents, MCP servers, the extra-context hook, and the Herdr profile-resume hook.
 - `plugin/skills`: a symlink to `home/.agents/skills`; skills run as `/my:<name>`.
 - `CLAUDE.md`: Claude-specific instructions; imports `~/.config/opencode/AGENTS.md`.
 - `settings.json`: the fragment merged into each profile's settings.
@@ -26,7 +26,6 @@ Descriptions and prompt bodies match `home/.pi/agent/sidekicks/` verbatim
 
 | Agent        | Model  | Effort  |
 | ------------ | ------ | ------- |
-| scout        | haiku  | high    |
 | researcher   | sonnet | medium  |
 | e2e-verifier | sonnet | medium  |
 | worker       | sonnet | high    |

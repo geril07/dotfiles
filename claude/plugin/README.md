@@ -1,6 +1,6 @@
 # My local Claude Code plugin
 
-This plugin shares local agent skills, five task-specific agents, and lifecycle
+This plugin shares local agent skills, four task-specific agents, and lifecycle
 hooks across Claude Code profiles. The skills directory links to the common
 `.agents/skills` source instead of copying individual skills. Skills use the
 `my:` namespace. Extra-context hooks load selected instructions for the main

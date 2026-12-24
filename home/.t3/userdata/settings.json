@@ -17,24 +17,24 @@
       "model": "openai/gpt-6.1-terra"
     },
     {
-      "provider": "claude_work",
-      "model": "claude-sonnet-5-5"
-    },
-    {
-      "provider": "claude_work",
-      "model": "claude-haiku-5-5"
-    },
-    {
-      "provider": "claude_work",
-      "model": "claude-opus-5-5"
-    },
-    {
       "provider": "opencode",
       "model": "openai/gpt-6-luna"
     },
     {
       "provider": "opencode",
       "model": "openai/gpt-6.3-astra"
+    },
+    {
+      "provider": "claude_work",
+      "model": "claude-opus-5-6"
+    },
+    {
+      "provider": "claude_work",
+      "model": "claude-sonnet-5-6"
+    },
+    {
+      "provider": "claude_work",
+      "model": "claude-haiku-5-5"
     }
   ],
   "providerModelPreferences": {
@@ -3230,7 +3230,13 @@
     "d3dcd4d4-a8f6-4e96-82a1-b90fabf881d6": {
       "defaultModelSelection": {
         "instanceId": "claude_work",
-        "model": "claude-sonnet-5-5"
+        "model": "claude-sonnet-5-6",
+        "options": [
+          {
+            "id": "effort",
+            "value": "high"
+          }
+        ]
       }
     }
   },
@@ -3346,14 +3352,7 @@
     "claude_work": {
       "driver": "claudeAgent",
       "displayName": "Claude Work",
-      "environment": [
-        {
-          "name": "CLAUDE_CODE_ENTRYPOINT",
-          "value": "t3-code",
-          "sensitive": false
-        }
-      ],
-      "enabled": false,
+      "enabled": true,
       "usageAccess": "allowed",
       "config": {
         "binaryPath": "claude",

@@ -6,6 +6,7 @@ gui:
   showBottomLine: false
   border: rounded
   nerdFontsVersion: "3"
+  separateStagedAndUnstagedFiles: false
 git:
   fetchAll: false
   diffRenderers:

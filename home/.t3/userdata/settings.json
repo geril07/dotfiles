@@ -3336,6 +3336,8 @@
     }
   },
   "providerHealthRefreshInterval": 0,
+  "defaultTheme": "kitty-tango-dark",
+  "defaultThemeSetAt": "2026-12-28T21:52:52.042Z",
   "providerInstances": {
     "opencode": {
       "driver": "opencode",

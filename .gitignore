@@ -3,3 +3,5 @@ tmp
 .pi-subagents/
 .pi/subagents/
 __pycache__/
+home/.t3/userdata/themes/.t3-theme-publish.lock
+home/.t3/userdata/themes/*.staging-*

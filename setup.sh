@@ -67,6 +67,18 @@ if [ -d "$t3_userdata_source" ]; then
             echo "Symlink created for T3 '$item'."
         fi
     done
+    # T3 refuses individual symlinked theme files, so link the whole directory.
+    t3_themes_source="$t3_userdata_source/themes"
+    t3_themes_destination="$t3_userdata_destination/themes"
+    if [ -d "$t3_themes_source" ] && [ ! -L "$t3_themes_destination" ]; then
+        if [ -d "$t3_themes_destination" ]; then
+            rmdir "$t3_themes_destination" 2>/dev/null || echo "T3 'themes' directory is not empty; link it manually."
+        fi
+        if [ ! -e "$t3_themes_destination" ]; then
+            ln -s "$t3_themes_source" "$t3_themes_destination"
+            echo "Symlink created for T3 'themes'."
+        fi
+    fi
 fi
 
 # Antigravity (agy) reads global customizations from ~/.gemini/config. Link the

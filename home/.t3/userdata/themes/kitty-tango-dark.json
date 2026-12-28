@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Kitty Tango Dark",
+  "appearance": "dark",
+  "colors": {
+    "terminalForeground": "#ffffff",
+    "terminalCursor": "#ffffff",
+    "terminalSelection": "#b4d5ff"
+  }
+}

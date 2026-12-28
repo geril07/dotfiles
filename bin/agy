@@ -1,0 +1,6 @@
+#!/bin/sh
+# Antigravity runs commands as `bash -c` through PATH and ignores $SHELL.
+# Prepending capped-bin keeps its shells inside capped scopes.
+PATH="${CAPPED_BIN_DIR:-$HOME/.local/capped-bin}:$PATH"
+export PATH
+exec /usr/bin/agy "$@"

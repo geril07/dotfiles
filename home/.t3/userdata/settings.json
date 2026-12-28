@@ -3294,7 +3294,8 @@
           }
         ]
       }
-    }
+    },
+    "d9429176-aa13-496d-836e-8b86bb2d9dad": {}
   },
   "projectSettingsFolded": true,
   "providerDisplayNamesMigrated": true,
@@ -3326,6 +3327,15 @@
     }
   ],
   "promptSuggestionsEnabled": false,
+  "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "custom",
+    "baseProfile": "balanced",
+    "overrides": {
+      "providerHealthRefreshInterval": 0
+    }
+  },
+  "providerHealthRefreshInterval": 0,
   "providerInstances": {
     "opencode": {
       "driver": "opencode",
@@ -3435,7 +3445,7 @@
       "driver": "claudeAgent",
       "displayName": "Claude Work",
       "enabled": true,
-      "usageAccess": "allowed",
+      "usageAccess": "denied",
       "config": {
         "binaryPath": "claude",
         "homePath": "~/.claude-profiles/work"

@@ -35,7 +35,7 @@
     "when": "!terminalFocus && (!editableFocus || composerFocus) && (isMac || !composerFocus || composerEmpty)"
   },
   {
-    "key": "mod+alt+e",
+    "key": "ctrl+alt+f",
     "command": "rightPanel.toggleMaximized"
   },
   {

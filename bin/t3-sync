@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import time
 
 RUNTIME_FILES = (
     {
@@ -17,8 +16,15 @@ RUNTIME_FILES = (
         "host": "home/.t3/hosts/{host}/settings.host.json",
         "host_keys": (
             "providerInstances",
+            "providerModelPreferences",
+            "favorites",
+            "defaultModelSelection",
             "defaultProjectScripts",
             "projectSettingsOverrides",
+        ),
+        "ignored_keys": (
+            "telemetryTierUpdatedAt",
+            "defaultThemeSetAt",
         ),
     },
     {
@@ -26,6 +32,11 @@ RUNTIME_FILES = (
         "base": Path("home/.t3/shared/client-settings.base.json"),
         "host": "home/.t3/hosts/{host}/client-settings.host.json",
         "host_keys": ("voiceMicrophones", "voiceMicrophone"),
+        "ignored_keys": (
+            "telemetryTierUpdatedAt",
+            "onboardingCompletedAt",
+            "sidebarRowLayoutSetAt",
+        ),
     },
 )
 STATE_FILE = ".t3-sync-state.json"
@@ -56,9 +67,16 @@ def resolve_host(override):
     return sys.platform
 
 
-def digest(value):
+def strip_ignored(value, ignored_keys):
+    if not ignored_keys:
+        return value
+    return {k: v for k, v in value.items() if k not in ignored_keys}
+
+
+def digest(value, ignored_keys=()):
+    cleaned = strip_ignored(value, ignored_keys)
     encoded = json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        cleaned, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -131,8 +149,9 @@ def load_sources(repo, host, missing_ok=False):
         base_path = repo / spec["base"]
         host_path = repo / spec["host"].format(host=host)
         base = load_json(base_path, missing_ok=missing_ok) or {}
-        host_data = load_json(host_path, missing_ok=missing_ok) or {}
+        host_data = load_json(host_path, missing_ok=True) or {}
         allowed = set(spec["host_keys"])
+        ignored = set(spec["ignored_keys"])
         unexpected = sorted(set(host_data) - allowed)
         if unexpected:
             raise ValueError(
@@ -143,12 +162,18 @@ def load_sources(repo, host, missing_ok=False):
             raise ValueError(
                 f"Host-specific keys in shared {base_path}: {', '.join(leaked)}"
             )
+        noisy = sorted((set(base) | set(host_data)) & ignored)
+        if noisy:
+            raise ValueError(
+                f"Ignored runtime-only keys in repo for {spec['name']}: {', '.join(noisy)}"
+            )
         merged = dict(base)
         merged.update(host_data)
         items.append(
             {
                 "name": spec["name"],
-                "host_keys": spec["host_keys"],
+                "host_keys": allowed,
+                "ignored_keys": ignored,
                 "base_path": base_path,
                 "host_path": host_path,
                 "base": base,
@@ -159,20 +184,20 @@ def load_sources(repo, host, missing_ok=False):
     return items
 
 
-def split_runtime(runtime, base_old, host_old, host_keys):
+def split_runtime(runtime, base_old, host_old, host_keys, ignored_keys):
     base = {}
     for key in base_old:
-        if key not in host_keys and key in runtime:
+        if key not in host_keys and key not in ignored_keys and key in runtime:
             base[key] = runtime[key]
     for key, value in runtime.items():
-        if key not in host_keys and key not in base:
+        if key not in host_keys and key not in ignored_keys and key not in base:
             base[key] = value
     host = {}
     for key in host_old:
-        if key in host_keys and key in runtime:
+        if key in host_keys and key not in ignored_keys and key in runtime:
             host[key] = runtime[key]
     for key, value in runtime.items():
-        if key in host_keys and key not in host:
+        if key in host_keys and key not in ignored_keys and key not in host:
             host[key] = value
     return base, host
 
@@ -187,6 +212,7 @@ def command_apply(args):
     planned = []
     for item in items:
         target = runtime / item["name"]
+        ignored = item["ignored_keys"]
         current = None
         if target.is_symlink():
             if not args.force:
@@ -195,12 +221,17 @@ def command_apply(args):
                 )
         else:
             current = load_json(target, missing_ok=True)
-        desired_digest = digest(item["merged"])
+        desired = dict(item["merged"])
+        if current is not None:
+            for key in ignored:
+                if key in current:
+                    desired[key] = current[key]
+        desired_digest = digest(desired, ignored)
         if current is None:
-            planned.append((item, target))
+            planned.append((item, target, desired))
             state_files[item["name"]] = desired_digest
             continue
-        current_digest = digest(current)
+        current_digest = digest(current, ignored)
         if current_digest == desired_digest:
             state_files[item["name"]] = desired_digest
             continue
@@ -211,17 +242,18 @@ def command_apply(args):
                 "(run `t3-sync collect` first) or has no sync baseline "
                 "(use --force)."
             )
-        planned.append((item, target))
+        planned.append((item, target, desired))
         state_files[item["name"]] = desired_digest
 
     runtime.mkdir(parents=True, exist_ok=True)
-    for item, target in planned:
+    for item, target, desired in planned:
         if target.is_symlink():
             target.unlink()
-        write_json(target, item["merged"])
-        print(
-            f"applied: {target} <- {item['base_path'].name} + {item['host_path'].name}"
+        write_json(target, desired)
+        host_label = (
+            item["host_path"].name if item["host_path"].exists() else "no host override"
         )
+        print(f"applied: {target} <- {item['base_path'].name} + {host_label}")
     if not planned:
         print(f"T3 runtime already matches repo for host '{host}'.")
     save_state(state_path, host, state_files)
@@ -246,9 +278,12 @@ def command_collect(args):
         current = load_json(target, missing_ok=True)
         if current is None:
             continue
-        host_keys = set(item["host_keys"])
         base, host_data = split_runtime(
-            current, item["base"], item["host_data"], host_keys
+            current,
+            item["base"],
+            item["host_data"],
+            item["host_keys"],
+            item["ignored_keys"],
         )
         if (
             base != item["base"]
@@ -257,7 +292,7 @@ def command_collect(args):
             or not item["host_path"].exists()
         ):
             planned.append((item, base, host_data))
-        state_files[item["name"]] = digest(current)
+        state_files[item["name"]] = digest(current, item["ignored_keys"])
 
     for item, base, host_data in planned:
         write_json(item["base_path"], base)
@@ -269,102 +304,6 @@ def command_collect(args):
     if not planned:
         print(f"T3 repo config already matches runtime for host '{host}'.")
     save_state(state_path, host, state_files)
-    return 0
-
-
-def watch_tick(repo, host, runtime):
-    items = load_sources(repo, host)
-    state_path = runtime / STATE_FILE
-    state_files = dict(load_state(state_path).get("files", {}))
-    state_changed = False
-    messages = []
-
-    for item in items:
-        name = item["name"]
-        target = runtime / name
-        if target.is_symlink():
-            messages.append(
-                f"skip symlink {target}; replace it with a merged file via apply --force"
-            )
-            continue
-        try:
-            current = load_json(target, missing_ok=True)
-        except ValueError as error:
-            messages.append(f"skip unreadable {target}: {error}")
-            continue
-        desired = item["merged"]
-        desired_digest = digest(desired)
-        if current is None:
-            write_json(target, desired)
-            state_files[name] = desired_digest
-            state_changed = True
-            messages.append(f"applied: created {target}")
-            continue
-        current_digest = digest(current)
-        known = state_files.get(name)
-        if current_digest == desired_digest:
-            if known != desired_digest:
-                state_files[name] = desired_digest
-                state_changed = True
-            continue
-        if known is None:
-            messages.append(
-                f"warning: no sync baseline for {target}; "
-                "run apply --force or collect manually"
-            )
-            continue
-        if current_digest == known:
-            write_json(target, desired)
-            state_files[name] = desired_digest
-            state_changed = True
-            messages.append(f"applied repo changes: {target}")
-            continue
-        if known == desired_digest:
-            base, host_data = split_runtime(
-                current, item["base"], item["host_data"], set(item["host_keys"])
-            )
-            write_json(item["base_path"], base)
-            write_json(item["host_path"], host_data)
-            state_files[name] = current_digest
-            state_changed = True
-            messages.append(f"collected T3 changes: {target}")
-            continue
-        messages.append(
-            f"warning: both runtime and repo changed for {name}; "
-            "resolve manually with collect or apply --force"
-        )
-
-    if messages or state_changed:
-        save_state(state_path, host, state_files)
-    return messages
-
-
-def command_watch(args):
-    repo = repo_root()
-    host = resolve_host(args.host)
-    runtime = userdata_dir()
-    interval = max(0.2, args.interval)
-    if args.log:
-        log_path = Path(args.log).expanduser()
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        log_stream = open(log_path, "a", encoding="utf-8", buffering=1)
-        sys.stdout = log_stream
-        sys.stderr = log_stream
-    print(f"t3-sync: watching {runtime} for host '{host}'", flush=True)
-    last_messages = None
-    try:
-        while True:
-            try:
-                messages = watch_tick(repo, host, runtime)
-            except (OSError, ValueError) as error:
-                messages = [f"error: {error}"]
-            if messages != last_messages:
-                for message in messages:
-                    print(f"t3-sync: {message}", flush=True)
-                last_messages = messages
-            time.sleep(interval)
-    except KeyboardInterrupt:
-        print("\nt3-sync: stopped", flush=True)
     return 0
 
 
@@ -383,38 +322,20 @@ def main():
         action="store_true",
         help="Overwrite uncollected runtime changes or replace symlinks",
     )
+    apply_parser.add_argument(
+        "--host", default=argparse.SUPPRESS, help=argparse.SUPPRESS
+    )
     collect_parser = subparsers.add_parser(
         "collect", help="Split ~/.t3/userdata edits back into shared and host files"
     )
     collect_parser.add_argument(
         "--host", default=argparse.SUPPRESS, help=argparse.SUPPRESS
     )
-    apply_parser.add_argument(
-        "--host", default=argparse.SUPPRESS, help=argparse.SUPPRESS
-    )
-    watch_parser = subparsers.add_parser(
-        "watch", help="Continuously apply repo changes and collect T3 changes"
-    )
-    watch_parser.add_argument(
-        "--host", default=argparse.SUPPRESS, help=argparse.SUPPRESS
-    )
-    watch_parser.add_argument(
-        "--interval", type=float, default=1.0, help="Poll interval in seconds"
-    )
-    watch_parser.add_argument(
-        "--log", help="Redirect watcher output to this file (needed under pythonw)"
-    )
-    if sys.stdout is None:
-        sys.stdout = open(os.devnull, "w", encoding="utf-8")
-    if sys.stderr is None:
-        sys.stderr = open(os.devnull, "w", encoding="utf-8")
     args = parser.parse_args()
     try:
         if args.command == "apply":
             return command_apply(args)
-        if args.command == "collect":
-            return command_collect(args)
-        return command_watch(args)
+        return command_collect(args)
     except (OSError, ValueError) as error:
         print(f"t3-sync: {error}", file=sys.stderr)
         return 2

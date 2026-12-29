@@ -39,14 +39,13 @@
   "glassOpacity": 80,
   "fontSizeInterface": 16,
   "fontSizePrompt": 14,
-  "fontSizeCode": 13,
-  "fontSizeTerminal": 13,
+  "fontSizeCode": 14,
+  "fontSizeTerminal": 14,
   "fontFamilyCode": "JetBrains Mono",
   "fontFamilyComposer": "",
   "fontFamilySans": "",
   "fontFamilyTerminal": "JetBrains Mono",
   "fontSmoothing": true,
-  "onboardingCompletedAt": "2026-12-28T18:30:01.534Z",
   "githubStarPromptDismissed": true,
   "labsWarningAccepted": false,
   "persistComposerContextStrip": false,
@@ -93,7 +92,6 @@
     "machineLoad"
   ],
   "sidebarRowLayout": {},
-  "sidebarRowLayoutSetAt": "",
   "sidebarWorkingShelfEnabled": true,
   "sidebarThreadGroupTint": false,
   "sidebarProjectGroupingMode": "repository",
@@ -136,5 +134,5 @@
   "wordWrap": true,
   "broadcastMode": false,
   "mathRenderingEnabled": false,
-  "telemetryTier": "minimal"
+  "telemetryTier": "off"
 }

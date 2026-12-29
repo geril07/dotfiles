@@ -227,10 +227,6 @@ if [ -d "$systemd_user_source" ]; then
     for item in "$systemd_user_source"/*.service; do
         [ -e "$item" ] || continue
         name=$(basename "$item")
-        # The t3-sync watcher is opt-in only; keep the unit in git, not installed.
-        if [ "$name" = "t3-sync.service" ]; then
-            continue
-        fi
         destination="$systemd_user_destination/$name"
         if [ -L "$destination" ]; then
             ln -sfn "$item" "$destination"

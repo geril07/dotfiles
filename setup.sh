@@ -55,26 +55,28 @@ if [ -d "$pi_source" ]; then
     fi
 fi
 
-# T3 keeps mutable app state under ~/.t3. Track only its portable config files.
-t3_userdata_source="$PWD/home/.t3/userdata"
+# T3 keeps mutable app state under ~/.t3. Keybindings and themes are shared
+# files linked straight into the repo. settings.json and client-settings.json
+# are merged from shared base files plus the host profile by bin/t3-sync;
+# run bin/t3-sync collect to split T3 edits back into shared/ and hosts/<host>/.
+t3_source="$PWD/home/.t3"
 t3_userdata_destination="$HOME/.t3/userdata"
-if [ -d "$t3_userdata_source" ]; then
+if [ -d "$t3_source" ]; then
     mkdir -p "$t3_userdata_destination"
-    for item in settings.json keybindings.json client-settings.json; do
-        source_path="$t3_userdata_source/$item"
-        destination_path="$t3_userdata_destination/$item"
-        [ -f "$source_path" ] || continue
-        if [ -L "$destination_path" ]; then
-            echo "T3 '$item' path is already a symlink."
-        elif [ -e "$destination_path" ]; then
-            echo "T3 '$item' already exists; back it up and link manually."
+    t3_keybindings_source="$t3_source/userdata/keybindings.json"
+    t3_keybindings_destination="$t3_userdata_destination/keybindings.json"
+    if [ -f "$t3_keybindings_source" ]; then
+        if [ -L "$t3_keybindings_destination" ]; then
+            echo "T3 'keybindings.json' path is already a symlink."
+        elif [ -e "$t3_keybindings_destination" ]; then
+            echo "T3 'keybindings.json' already exists; back it up and link manually."
         else
-            ln -s "$source_path" "$destination_path"
-            echo "Symlink created for T3 '$item'."
+            ln -s "$t3_keybindings_source" "$t3_keybindings_destination"
+            echo "Symlink created for T3 'keybindings.json'."
         fi
-    done
+    fi
     # T3 refuses individual symlinked theme files, so link the whole directory.
-    t3_themes_source="$t3_userdata_source/themes"
+    t3_themes_source="$t3_source/userdata/themes"
     t3_themes_destination="$t3_userdata_destination/themes"
     if [ -d "$t3_themes_source" ] && [ ! -L "$t3_themes_destination" ]; then
         if [ -d "$t3_themes_destination" ]; then
@@ -84,6 +86,44 @@ if [ -d "$t3_userdata_source" ]; then
             ln -s "$t3_themes_source" "$t3_themes_destination"
             echo "Symlink created for T3 'themes'."
         fi
+    fi
+    # Remove symlinks left by the old direct-link setup so t3-sync can write
+    # merged runtime settings files instead of writing through a symlink.
+    for item in settings.json client-settings.json; do
+        destination_path="$t3_userdata_destination/$item"
+        if [ -L "$destination_path" ]; then
+            target=$(readlink "$destination_path")
+            case "$target" in
+                "$t3_source"/*)
+                    rm -f "$destination_path"
+                    echo "Removed legacy T3 '$item' symlink."
+                    ;;
+                *)
+                    echo "T3 '$item' symlink points outside dotfiles; leaving it alone."
+                    ;;
+            esac
+        fi
+    done
+    if command -v python3 >/dev/null 2>&1; then
+        if ! python3 "$PWD/bin/t3-sync" apply; then
+            echo "T3 settings were not merged; back up ~/.t3/userdata/settings.json and client-settings.json, then run:"
+            echo "  python3 \"$PWD/bin/t3-sync\" apply --force"
+        fi
+    else
+        echo "python3 not found; skipping T3 settings merge."
+    fi
+fi
+
+t3_sync_source="$PWD/bin/t3-sync"
+t3_sync_destination="$HOME/.local/bin/t3-sync"
+if [ -f "$t3_sync_source" ]; then
+    mkdir -p "$HOME/.local/bin"
+    if [ -L "$t3_sync_destination" ]; then
+        ln -sfn "$t3_sync_source" "$t3_sync_destination"
+    elif [ -e "$t3_sync_destination" ]; then
+        echo "'t3-sync' already exists in ~/.local/bin and is not a symlink; skipping."
+    else
+        ln -s "$t3_sync_source" "$t3_sync_destination"
     fi
 fi
 
@@ -187,6 +227,10 @@ if [ -d "$systemd_user_source" ]; then
     for item in "$systemd_user_source"/*.service; do
         [ -e "$item" ] || continue
         name=$(basename "$item")
+        # The t3-sync watcher is opt-in only; keep the unit in git, not installed.
+        if [ "$name" = "t3-sync.service" ]; then
+            continue
+        fi
         destination="$systemd_user_destination/$name"
         if [ -L "$destination" ]; then
             ln -sfn "$item" "$destination"

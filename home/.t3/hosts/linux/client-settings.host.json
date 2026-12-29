@@ -1,0 +1,23 @@
+{
+  "voiceMicrophones": [
+    {
+      "kind": "default"
+    },
+    {
+      "kind": "device",
+      "deviceId": "b2f40b2a6a963adeb4ab5d9dcb44a871015be47df6672669edab8e6206c0638d",
+      "label": "HK2 Analog Stereo"
+    },
+    {
+      "kind": "device",
+      "deviceId": "a0ef1252890382d04a8a171ab5759080914f79eb998b74859bf4f5d14cf7a457",
+      "label": "realme Buds T200"
+    },
+    {
+      "kind": "device",
+      "deviceId": "b77f494a011c0101f788f59ff9462bc74362d9a49418f3336971bb62f8a4a22a",
+      "label": "Built-in Audio Digital Microphone"
+    }
+  ],
+  "voiceMicrophone": ""
+}

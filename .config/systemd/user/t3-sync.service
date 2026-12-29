@@ -1,0 +1,12 @@
+# Opt-in watcher; setup.sh does not link or enable this unit.
+[Unit]
+Description=Sync T3 Code settings with dotfiles
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/t3-sync watch
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

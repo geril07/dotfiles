@@ -3254,24 +3254,6 @@
   },
   "enableProviderUpdateChecks": false,
   "enableAgentBrowserAccess": false,
-  "defaultProjectScripts": [
-    {
-      "id": "terminal-floating",
-      "name": "Terminal",
-      "command": "/usr/bin/kitty --detach --title floating --directory \"$PWD\" && exit",
-      "icon": "play",
-      "runOnWorktreeCreate": false,
-      "runOnSettle": false
-    },
-    {
-      "id": "herdr-floating",
-      "name": "Herdr",
-      "command": "/usr/bin/kitty --detach --title floating --directory \"$PWD\" /usr/bin/python3 /home/geril/my/dotfiles/bin/herdr-open-project.py \"$PWD\" && exit",
-      "icon": "play",
-      "runOnWorktreeCreate": false,
-      "runOnSettle": false
-    }
-  ],
   "defaultModelSelection": {
     "instanceId": "opencode",
     "model": "opencode-go/deepseek-v4.1-flash",
@@ -3281,26 +3263,6 @@
         "value": "high"
       }
     ]
-  },
-  "projectSettingsOverrides": {
-    "d3dcd4d4-a8f6-4e96-82a1-b90fabf881d6": {
-      "defaultModelSelection": {
-        "instanceId": "claude_work",
-        "model": "claude-sonnet-5-6",
-        "options": [
-          {
-            "id": "effort",
-            "value": "high"
-          }
-        ]
-      }
-    },
-    "d9429176-aa13-496d-836e-8b86bb2d9dad": {
-      "defaultModelSelection": {
-        "instanceId": "claude_work",
-        "model": "claude-sonnet-5-6"
-      }
-    }
   },
   "projectSettingsFolded": true,
   "providerDisplayNamesMigrated": true,
@@ -3344,140 +3306,6 @@
   "providerHealthRefreshInterval": 0,
   "defaultTheme": "kitty-tango-dark",
   "defaultThemeSetAt": "2026-12-28T21:52:52.042Z",
-  "providerInstances": {
-    "opencode": {
-      "driver": "opencode",
-      "displayName": "OpenCode",
-      "environment": [
-        {
-          "name": "CLAUDE_CONFIG_DIR",
-          "value": "/home/geril/.claude",
-          "sensitive": false
-        },
-        {
-          "name": "OPENCODE_CONFIG_DIR",
-          "value": "/home/geril/my/dotfiles/.config/opencode",
-          "sensitive": false
-        },
-        {
-          "name": "OPENCODE_CLAUDE_PROXY_PORT",
-          "value": "0",
-          "sensitive": false
-        }
-      ],
-      "enabled": true,
-      "usageAccess": "allowed",
-      "config": {
-        "binaryPath": "opencode",
-        "serverUrl": "",
-        "serverPassword": "",
-        "customModels": []
-      }
-    },
-    "opencode_work": {
-      "driver": "opencode",
-      "displayName": "OpenCode Work",
-      "environment": [
-        {
-          "name": "CLAUDE_CONFIG_DIR",
-          "value": "/home/geril/.claude-profiles/work",
-          "sensitive": false
-        },
-        {
-          "name": "OPENCODE_CONFIG_DIR",
-          "value": "/home/geril/my/dotfiles/.config/opencode",
-          "sensitive": false
-        },
-        {
-          "name": "OPENCODE_CLAUDE_PROXY_PORT",
-          "value": "0",
-          "sensitive": false
-        }
-      ],
-      "enabled": false,
-      "usageAccess": "allowed",
-      "config": {
-        "binaryPath": "opencode",
-        "serverUrl": "",
-        "serverPassword": "",
-        "customModels": []
-      }
-    },
-    "pi": {
-      "driver": "pi",
-      "displayName": "Pi",
-      "environment": [
-        {
-          "name": "CLAUDE_CODE_ENTRYPOINT",
-          "value": "pi-claude-bridge",
-          "sensitive": false
-        }
-      ],
-      "enabled": false,
-      "usageAccess": "allowed"
-    },
-    "pi_work": {
-      "driver": "pi",
-      "displayName": "Pi Work",
-      "environment": [
-        {
-          "name": "CLAUDE_CONFIG_DIR",
-          "value": "/home/geril/.claude-profiles/work",
-          "sensitive": false
-        }
-      ],
-      "enabled": false,
-      "usageAccess": "allowed",
-      "config": {
-        "binaryPath": "pi",
-        "launchArgs": "--provider claude-bridge --model claude-sonnet-5-5"
-      }
-    },
-    "claudeAgent": {
-      "driver": "claudeAgent",
-      "displayName": "Claude",
-      "environment": [
-        {
-          "name": "CLAUDE_CODE_ENTRYPOINT",
-          "value": "t3-code",
-          "sensitive": false
-        }
-      ],
-      "enabled": false,
-      "usageAccess": "allowed",
-      "config": {
-        "binaryPath": "claude"
-      }
-    },
-    "claude_work": {
-      "driver": "claudeAgent",
-      "displayName": "Claude Work",
-      "enabled": true,
-      "usageAccess": "denied",
-      "config": {
-        "binaryPath": "claude",
-        "homePath": "~/.claude-profiles/work"
-      }
-    },
-    "antigravity": {
-      "driver": "antigravity",
-      "displayName": "Antigravity",
-      "environment": [
-        {
-          "name": "SHELL",
-          "value": "/home/geril/.local/capped-bin/bash",
-          "sensitive": false
-        }
-      ],
-      "enabled": true,
-      "usageAccess": "allowed"
-    },
-    "codex": {
-      "driver": "codex",
-      "enabled": false,
-      "usageAccess": "allowed"
-    }
-  },
   "offeredSourceControlProviders": {
     "gitlab": true
   }

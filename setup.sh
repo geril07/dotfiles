@@ -25,6 +25,12 @@ for folder in "$source_folder"/*; do
         # Get the folder name
         folder_name=$(basename "$folder")
 
+        # ~/.config/systemd holds machine-local generated units; link its
+        # tracked files individually below instead of the whole directory.
+        if [ "$folder_name" = "systemd" ]; then
+            continue
+        fi
+
         # Check if the symlink already exists in the destination folder
         if [ -e "$destination_folder/$folder_name" ]; then
             echo "Symlink for '$folder_name' already exists in destination folder."
@@ -157,6 +163,51 @@ if [ -d "$desktop_source" ]; then
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$desktop_destination" >/dev/null 2>&1 || true
     fi
+fi
+
+# handy-mic-guard watches PipeWire and mutes other microphone consumers while
+# Handy records. Link the script and its user unit, then enable the unit.
+handy_guard_source="$PWD/bin/handy-mic-guard"
+handy_guard_destination="$HOME/.local/bin/handy-mic-guard"
+if [ -f "$handy_guard_source" ]; then
+    mkdir -p "$HOME/.local/bin"
+    if [ -L "$handy_guard_destination" ]; then
+        ln -sfn "$handy_guard_source" "$handy_guard_destination"
+    elif [ -e "$handy_guard_destination" ]; then
+        echo "'handy-mic-guard' already exists in ~/.local/bin and is not a symlink; skipping."
+    else
+        ln -s "$handy_guard_source" "$handy_guard_destination"
+    fi
+fi
+
+systemd_user_source="$PWD/.config/systemd/user"
+systemd_user_destination="$HOME/.config/systemd/user"
+if [ -d "$systemd_user_source" ]; then
+    mkdir -p "$systemd_user_destination"
+    for item in "$systemd_user_source"/*.service; do
+        [ -e "$item" ] || continue
+        name=$(basename "$item")
+        destination="$systemd_user_destination/$name"
+        if [ -L "$destination" ]; then
+            ln -sfn "$item" "$destination"
+        elif [ -e "$destination" ]; then
+            echo "'$name' already exists in ~/.config/systemd/user and is not a symlink; skipping."
+        else
+            ln -s "$item" "$destination"
+        fi
+    done
+fi
+
+if [ -L "$HOME/.config/systemd/user/handy-mic-guard.service" ] \
+    && command -v systemctl >/dev/null 2>&1 \
+    && command -v pactl >/dev/null 2>&1 \
+    && command -v handy >/dev/null 2>&1; then
+    systemctl --user daemon-reload
+    systemctl --user enable handy-mic-guard.service
+    systemctl --user restart handy-mic-guard.service
+    echo "Enabled handy-mic-guard.service."
+else
+    echo "Skipping handy-mic-guard.service enable (needs systemctl --user, pactl, handy)."
 fi
 
 # capped owns its systemd slice. Ask the tool to install itself so the unit

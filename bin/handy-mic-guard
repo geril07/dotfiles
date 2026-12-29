@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Mute other microphone consumers while Handy is recording."""
+
+import json
+import os
+import re
+import selectors
+import signal
+import subprocess
+import sys
+import time
+
+LC_ALL_ENV = {**os.environ, "LC_ALL": "C"}
+RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+STATE_PATH = os.path.join(RUNTIME_DIR, "handy-mic-guard.state")
+RECONCILE_INTERVAL = 0.5
+
+running = True
+
+
+def log(message):
+    print(f"handy-mic-guard: {message}", flush=True)
+
+
+def handle_signal(signum, frame):
+    global running
+    running = False
+
+
+def pactl(*args):
+    return subprocess.run(
+        ["pactl", *args],
+        capture_output=True,
+        text=True,
+        env=LC_ALL_ENV,
+    )
+
+
+def parse_source_outputs(text):
+    streams = []
+    for block in re.split(r"(?m)^Source Output #", text)[1:]:
+        lines = block.splitlines()
+        try:
+            index = int(lines[0].strip())
+        except (IndexError, ValueError):
+            continue
+        stream = {
+            "id": index,
+            "source": None,
+            "muted": False,
+            "pid": None,
+            "binary": None,
+            "serial": None,
+            "name": "",
+        }
+        in_props = False
+        for line in lines[1:]:
+            stripped = line.strip()
+            if stripped == "Properties:":
+                in_props = True
+                continue
+            if not in_props:
+                if stripped.startswith("Source:"):
+                    value = stripped.split(":", 1)[1].strip()
+                    stream["source"] = int(value) if value.isdigit() else value
+                elif stripped.startswith("Mute:"):
+                    stream["muted"] = stripped.split(":", 1)[1].strip() == "yes"
+                continue
+            match = re.match(r'^([\w.@-]+) = "(.*)"$', stripped)
+            if not match:
+                continue
+            key, value = match.groups()
+            if key == "application.process.id":
+                stream["pid"] = int(value) if value.isdigit() else None
+            elif key == "application.process.binary":
+                stream["binary"] = value
+            elif key == "application.name":
+                stream["name"] = value
+            elif key == "object.serial":
+                stream["serial"] = value
+        streams.append(stream)
+    return streams
+
+
+def list_source_outputs():
+    result = pactl("list", "source-outputs")
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "pactl list source-outputs failed")
+    return parse_source_outputs(result.stdout)
+
+
+def handy_pids():
+    pids = set()
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as handle:
+                raw = handle.read()
+        except OSError:
+            continue
+        argv = [arg.decode(errors="replace") for arg in raw.split(b"\0") if arg]
+        if not argv:
+            continue
+        executable = os.path.basename(argv[0])
+        if executable != "handy":
+            try:
+                executable = os.path.basename(os.path.realpath(f"/proc/{pid}/exe"))
+            except OSError:
+                continue
+        if executable != "handy":
+            continue
+        if "--transcribe-worker" in argv[1:]:
+            continue
+        pids.add(pid)
+    return pids
+
+
+def load_state():
+    try:
+        with open(STATE_PATH) as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        log(f"ignoring unreadable state file: {error}")
+        return {}
+    muted = data.get("muted", {}) if isinstance(data, dict) else {}
+    if not isinstance(muted, dict):
+        return {}
+    state = {}
+    for key, value in muted.items():
+        try:
+            state[int(key)] = str(value) if value is not None else None
+        except (TypeError, ValueError):
+            continue
+    return state
+
+
+def save_state(muted):
+    if not muted:
+        try:
+            os.unlink(STATE_PATH)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log(f"failed to remove state file: {error}")
+        return
+    tmp_path = STATE_PATH + ".tmp"
+    try:
+        with open(tmp_path, "w") as handle:
+            json.dump(
+                {"muted": {str(key): value for key, value in muted.items()}},
+                handle,
+            )
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, STATE_PATH)
+    except OSError as error:
+        log(f"failed to write state file: {error}")
+
+
+def set_mute(stream_id, mute):
+    result = pactl(
+        "set-source-output-mute", str(stream_id), "1" if mute else "0"
+    )
+    if result.returncode != 0:
+        log(f"pactl mute={int(mute)} for source-output #{stream_id} failed: {result.stderr.strip()}")
+        return False
+    return True
+
+
+def reconcile(muted):
+    streams = list_source_outputs()
+    by_id = {stream["id"]: stream for stream in streams}
+    changed = False
+
+    for stream_id, serial in list(muted.items()):
+        stream = by_id.get(stream_id)
+        if stream is None:
+            muted.pop(stream_id)
+            changed = True
+        elif serial is not None and stream["serial"] is not None and stream["serial"] != serial:
+            muted.pop(stream_id)
+            changed = True
+
+    pids = handy_pids()
+    handy_streams = [
+        stream
+        for stream in streams
+        if stream["pid"] in pids or stream["binary"] == "handy"
+    ]
+    handy_sources = {
+        stream["source"] for stream in handy_streams if stream["source"] is not None
+    }
+
+    if not handy_sources:
+        for stream_id in list(muted):
+            if set_mute(stream_id, False):
+                name = by_id[stream_id]["name"] or "unnamed"
+                log(f"unmuted source-output #{stream_id} ({name})")
+                muted.pop(stream_id)
+                changed = True
+        return changed
+
+    for stream_id in list(muted):
+        stream = by_id[stream_id]
+        if stream["source"] not in handy_sources:
+            if set_mute(stream_id, False):
+                name = stream["name"] or "unnamed"
+                log(f"unmuted source-output #{stream_id} ({name}): no longer on Handy's microphone")
+                muted.pop(stream_id)
+                changed = True
+        elif not stream["muted"]:
+            if set_mute(stream_id, True):
+                log(f"re-muted source-output #{stream_id} ({stream['name'] or 'unnamed'})")
+
+    for stream in streams:
+        if stream["pid"] in pids or stream["binary"] == "handy":
+            continue
+        if stream["source"] not in handy_sources:
+            continue
+        if stream["id"] in muted or stream["muted"]:
+            continue
+        if set_mute(stream["id"], True):
+            muted[stream["id"]] = stream["serial"]
+            log(
+                f"muted source-output #{stream['id']} "
+                f"({stream['name'] or 'unnamed'}) on Handy's microphone"
+            )
+            changed = True
+
+    return changed
+
+
+def unmute_all(muted):
+    try:
+        streams = {stream["id"]: stream for stream in list_source_outputs()}
+    except Exception as error:
+        log(f"cannot list streams for cleanup: {error}")
+        return
+    for stream_id, serial in list(muted.items()):
+        stream = streams.get(stream_id)
+        if stream is None:
+            muted.pop(stream_id)
+            continue
+        if serial is not None and stream["serial"] is not None and stream["serial"] != serial:
+            muted.pop(stream_id)
+            continue
+        if set_mute(stream_id, False):
+            name = stream["name"] or "unnamed"
+            log(f"unmuted source-output #{stream_id} ({name}) on shutdown")
+            muted.pop(stream_id)
+    save_state(muted)
+
+
+def run():
+    muted = load_state()
+    if muted:
+        log(f"loaded {len(muted)} tracked stream(s) from state")
+
+    subscription = None
+    selector = None
+    try:
+        while running:
+            if subscription is None or subscription.poll() is not None:
+                if subscription is not None:
+                    subscription.wait()
+                    if selector is not None:
+                        selector.close()
+                        selector = None
+                    subscription.stdout.close()
+                    subscription = None
+                    if not running:
+                        break
+                    log("pactl subscribe exited; reconnecting")
+                    time.sleep(1)
+                try:
+                    subscription = subprocess.Popen(
+                        ["pactl", "subscribe"],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                        bufsize=0,
+                        env=LC_ALL_ENV,
+                    )
+                    selector = selectors.DefaultSelector()
+                    selector.register(subscription.stdout.fileno(), selectors.EVENT_READ)
+                except (OSError, subprocess.SubprocessError) as error:
+                    log(f"cannot run pactl subscribe: {error}")
+                    subscription = None
+                    selector = None
+                    time.sleep(1)
+                    continue
+
+            try:
+                if reconcile(muted):
+                    save_state(muted)
+            except Exception as error:
+                log(f"reconcile failed: {error}")
+            last_reconcile = time.monotonic()
+
+            while running and subscription is not None and subscription.poll() is None:
+                timeout = max(0.05, RECONCILE_INTERVAL - (time.monotonic() - last_reconcile))
+                events = selector.select(timeout=timeout)
+                dirty = False
+                if events:
+                    try:
+                        data = os.read(subscription.stdout.fileno(), 4096)
+                    except OSError:
+                        data = b""
+                    if not data:
+                        break
+                    if (
+                        b"source-output" in data
+                        or b"source " in data
+                        or b"server" in data
+                    ):
+                        dirty = True
+                if dirty or time.monotonic() - last_reconcile >= RECONCILE_INTERVAL:
+                    try:
+                        if reconcile(muted):
+                            save_state(muted)
+                    except Exception as error:
+                        log(f"reconcile failed: {error}")
+                    last_reconcile = time.monotonic()
+    finally:
+        if subscription is not None:
+            subscription.terminate()
+            try:
+                subscription.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                subscription.kill()
+        if selector is not None:
+            selector.close()
+        try:
+            unmute_all(muted)
+        except Exception as error:
+            log(f"cleanup failed: {error}")
+
+
+def main():
+    signal.signal(signal.SIGTERM, handle_signal)
+    signal.signal(signal.SIGINT, handle_signal)
+    log("started")
+    run()
+    log("stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

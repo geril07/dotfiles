@@ -3295,8 +3295,12 @@
         ]
       }
     },
-    "d9429176-aa13-496d-836e-8b86bb2d9dad": {},
-    "6434d61a-12bf-4575-af68-e13f5e90e597": {}
+    "d9429176-aa13-496d-836e-8b86bb2d9dad": {
+      "defaultModelSelection": {
+        "instanceId": "claude_work",
+        "model": "claude-sonnet-5-6"
+      }
+    }
   },
   "projectSettingsFolded": true,
   "providerDisplayNamesMigrated": true,
@@ -3328,6 +3332,7 @@
     }
   ],
   "promptSuggestionsEnabled": false,
+  "sidebarAutoSettleOnMerge": false,
   "backgroundActivity": {
     "schemaVersion": 1,
     "profile": "custom",
@@ -3472,5 +3477,8 @@
       "enabled": false,
       "usageAccess": "allowed"
     }
+  },
+  "offeredSourceControlProviders": {
+    "gitlab": true
   }
 }

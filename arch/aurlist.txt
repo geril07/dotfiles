@@ -4,6 +4,7 @@ frps-bin
 furmark
 google-chrome
 google-chrome-beta
+handy-bin
 java21-openjfx-bin
 jcode-bin
 legacy-launcher

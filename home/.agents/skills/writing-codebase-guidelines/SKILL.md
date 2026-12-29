@@ -1,26 +1,21 @@
 ---
 name: writing-codebase-guidelines
-description: Write durable, project-specific guidance for future agents.
-disable-model-invocation: true
+description: Use when creating, updating, or auditing project-specific codebase guidelines (stored in docs/codebase-guidelines/), not reusable agent skills (SKILL.md).
 ---
 
 # Writing Codebase Guidelines
 
-Capture durable, project-specific guidance for future work. Guidelines can cover code, workflows, documentation, and other project conventions.
+## Store layout
 
-## Store Contract
-
-Use this flat structure in the current repository:
+Keep guidelines flat in the current repository:
 
 ```text
 docs/codebase-guidelines/
 ├── INDEX.md
-└── <semantic-guideline-slug>.md
+└── <semantic-slug>.md
 ```
 
-Use stable semantic filenames without dates.
-
-`INDEX.md` is the router and has this shape:
+Use stable, undated semantic filenames. `INDEX.md` is the router:
 
 ```markdown
 # Codebase guidelines
@@ -30,43 +25,31 @@ Use stable semantic filenames without dates.
 | `./validate-at-boundaries.md` | Keep external-data handling at system boundaries. | Adding adapters, parsing external payloads, or moving validation logic. |
 ```
 
-Each guideline has exactly one row. Sort rows by file path. Keep every cell on one line and escape any literal table pipe.
+One row per guideline, single-line cells (escape literal `|`). Keep `Read when` concrete and observable so agents load the file only when relevant; preserve existing row order when appending.
 
-## Writing Guidelines
+## Writing a guideline
 
-Choose a structure that fits the subject: a short rule, a procedure, related conventions, or an explanation of a project constraint.
+- **Freeform by default — don't copy legacy templates:** Let the content choose the shape (a short rule, a list of failure modes, a small decision table, or a brief procedure). Do not mirror rigid sections (`Guidance` / `When to Apply` / `Why This Matters` / `Before / After`) from older guidelines in the repo unless that structure genuinely fits.
+- **Don't duplicate `INDEX.md`:** `INDEX.md`'s `Read when` column already routes agents to the file — omit a redundant `When to Apply` section unless there are non-obvious scope exceptions.
+- **Fresh-context and behavior-delta bar:** Write so a future agent without today's chat can apply the rule immediately, and skip generic advice or facts already covered in `AGENTS.md`, sibling guidelines, code, config, or scripts. Lead with the rule and the real mechanism (what breaks if ignored); call out legacy patterns still in the repo that agents must not copy, plus valid exceptions.
+- **Useful, durable examples:** Include short inline snippets or commands whenever they make the rule clearer or faster to apply, skipping redundant or obvious before/after blocks. Link real repo paths or symbols when anchoring to stable surfaces (shared utilities, configs, core APIs); for feature or page code that may move or change, keep the rule self-contained. Verify cited paths and symbols exist, and mark synthetic examples as illustrative.
 
-- State the guidance directly and make clear when it applies.
-- Include the reasons, constraints, and exceptions needed to apply it correctly. Ground factual claims and rationale in the available evidence.
-- Add examples, code, commands, diagrams, or references when they clarify the guidance. Examples may be simplified or constructed if they accurately express the guidance; make clear when they are illustrative.
+## Workflow
 
-Write current guidance that a future reader can use without the original conversation. Let the content determine the headings and level of detail.
+- **Check existing guidelines first:** Read `docs/codebase-guidelines/INDEX.md` (if present) and any related guideline. Update an existing file when the subject overlaps instead of creating duplicates; replace or remove stale guidance rather than appending history.
+- **Ground in the codebase:** Inspect relevant code or diffs so the guideline reflects actual repo reality. Ask only when unresolved scope or policy choices would materially change the guideline.
+- **Keep diffs clean:** Update `INDEX.md` whenever adding, renaming, removing, or changing a guideline's scope, verify index paths resolve, avoid rewording unrelated guidelines or sections, and leave changes uncommitted unless asked.
 
-## Capture Workflow
+## Wiring into repo instructions
 
-1. Establish what the user wants future agents to know or do, using the request, conversation, and any supplied material.
-2. Read `docs/codebase-guidelines/INDEX.md` when it exists and follow its purpose and read-when entries to related guidelines. Inspect relevant project material, including the implementation and diff when useful.
-3. Capture the underlying lesson at the scope supported by the evidence. Distinguish the user's intended practice from existing behavior. Ask when unresolved uncertainty would change the guidance or its scope.
-4. Update an existing guideline when it covers the same subject; write a new one when the guidance has a distinct purpose or scope. Keep related guidance together, preserve still-current content, and replace stale guidance instead of appending history.
-5. Update the corresponding index entries with a brief purpose and concrete `Read when` conditions. Check that index paths resolve and entries follow the Store Contract, then follow Instruction Integration.
-
-## Instruction Integration
-
-Future agents consume the store through repository instructions, not through this skill. The required block is static:
+Future agents discover the store through root `AGENTS.md` or `CLAUDE.md`, not this skill. Default routing block:
 
 ```markdown
 ## Codebase guidelines
 
-Before sketching or implementing code changes, read `docs/codebase-guidelines/INDEX.md`, then read every guideline whose `Read when` conditions match the task.
+Before planning, changing, debugging, or reviewing code, read `docs/codebase-guidelines/INDEX.md`, then read every guideline whose `Read when` conditions match the task.
 ```
 
-After writing the guidelines, inspect root `AGENTS.md` and `CLAUDE.md`:
-
-- If the exact block is present, make no instruction-file change.
-- If equivalent non-canonical wording exists, show it and ask permission to replace it with the exact block.
-- If neither file exists, ask permission to create `AGENTS.md` containing the exact block.
-- If one substantive file exists, ask permission to edit it and ask where to place the block.
-- If one file only includes or redirects to the other, treat the other as the substantive target.
-- If both files contain independent substantive instructions, ask which file to edit, then ask where to place the block.
-
-Show the proposed instruction-file change before applying it. If the user declines, leave the completed guideline and index changes intact and report that automatic consumption remains unconfigured. Never adapt the canonical block's wording.
+After writing guidelines, check root `AGENTS.md` and `CLAUDE.md` (following redirects such as `@AGENTS.md` to the substantive file):
+- If an equivalent routing block is already present (covering planning, changing, debugging, and reviewing), leave instruction files untouched.
+- If missing or narrower, show the proposed addition or replacement (propose creating `AGENTS.md` if neither exists, or ask which file if both are independently substantive) and get approval before editing. If declined, keep the guideline changes and note that automatic discovery is not wired yet.

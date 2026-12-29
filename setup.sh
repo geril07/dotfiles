@@ -114,18 +114,20 @@ if [ -d "$t3_source" ]; then
     fi
 fi
 
-t3_sync_source="$PWD/bin/t3-sync"
-t3_sync_destination="$HOME/.local/bin/t3-sync"
-if [ -f "$t3_sync_source" ]; then
-    mkdir -p "$HOME/.local/bin"
-    if [ -L "$t3_sync_destination" ]; then
-        ln -sfn "$t3_sync_source" "$t3_sync_destination"
-    elif [ -e "$t3_sync_destination" ]; then
-        echo "'t3-sync' already exists in ~/.local/bin and is not a symlink; skipping."
-    else
-        ln -s "$t3_sync_source" "$t3_sync_destination"
+for t3_bin in t3-sync t3-frontend-update; do
+    t3_bin_source="$PWD/bin/$t3_bin"
+    t3_bin_destination="$HOME/.local/bin/$t3_bin"
+    if [ -f "$t3_bin_source" ]; then
+        mkdir -p "$HOME/.local/bin"
+        if [ -L "$t3_bin_destination" ]; then
+            ln -sfn "$t3_bin_source" "$t3_bin_destination"
+        elif [ -e "$t3_bin_destination" ]; then
+            echo "'$t3_bin' already exists in ~/.local/bin and is not a symlink; skipping."
+        else
+            ln -s "$t3_bin_source" "$t3_bin_destination"
+        fi
     fi
-fi
+done
 
 # Antigravity (agy) reads global customizations from ~/.gemini/config. Link the
 # tracked files so instructions, agents, skills and MCP servers stay shared.

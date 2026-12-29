@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Download and install the latest prebuilt custom T3 Code frontend release."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+
+DEFAULT_REPO = "geril07/t3code"
+DEFAULT_TAG = "custom-frontend-latest"
+MANIFEST_NAME = ".manifest.json"
+
+
+def default_dest():
+    return Path(
+        os.environ.get("T3_FRONTEND_DIR", Path.home() / ".t3" / "custom-frontend")
+    ).expanduser()
+
+
+def desktop_settings_path():
+    return Path(
+        os.environ.get("T3_SYNC_USERDATA", Path.home() / ".t3" / "userdata")
+    ).expanduser() / "desktop-settings.json"
+
+
+def release_url(repo, tag, filename):
+    return f"https://github.com/{repo}/releases/download/{tag}/{filename}"
+
+
+def http_get_bytes(url):
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "t3-frontend-update"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"HTTP {error.code} fetching {url}") from error
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Network error fetching {url}: {error.reason}") from error
+
+
+def http_download_file(url, destination):
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "t3-frontend-update"},
+    )
+    hasher = hashlib.sha256()
+    total = 0
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            with open(destination, "wb") as stream:
+                while True:
+                    chunk = response.read(256 * 1024)
+                    if not chunk:
+                        break
+                    stream.write(chunk)
+                    hasher.update(chunk)
+                    total += len(chunk)
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"HTTP {error.code} downloading {url}") from error
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Network error downloading {url}: {error.reason}") from error
+    return hasher.hexdigest(), total
+
+
+def load_local_manifest(dest):
+    manifest_path = dest / MANIFEST_NAME
+    if not manifest_path.is_file():
+        return None
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def safe_extract_zip(archive_path, target_dir):
+    root = target_dir.resolve()
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        for info in archive.infolist():
+            member_path = (root / info.filename).resolve()
+            if member_path != root and root not in member_path.parents:
+                raise RuntimeError(f"Refusing to extract unsafe path: {info.filename}")
+        archive.extractall(root)
+
+
+def swap_directory(staging, dest):
+    backup = None
+    if dest.exists():
+        backup = dest.parent / f".{dest.name}.old.{os.getpid()}"
+        if backup.exists():
+            shutil.rmtree(backup)
+        os.replace(dest, backup)
+    try:
+        os.replace(staging, dest)
+    except OSError:
+        if backup is not None and backup.exists() and not dest.exists():
+            os.replace(backup, dest)
+        raise
+    if backup is not None and backup.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+def activate_in_desktop_settings(dest):
+    settings_file = desktop_settings_path()
+    resolved = str(dest.resolve())
+    data = {}
+    if settings_file.is_file():
+        try:
+            loaded = json.loads(settings_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError(f"Could not read {settings_file}: {error}") from error
+    desired = {"directory": resolved}
+    if data.get("customFrontend") == desired:
+        return False
+    data["customFrontend"] = desired
+    settings_file.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=".desktop-settings.", dir=settings_file.parent
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(data, stream, ensure_ascii=False)
+            stream.write("\n")
+        os.replace(tmp_name, settings_file)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--repo",
+        default=os.environ.get("T3_FRONTEND_REPO", DEFAULT_REPO),
+        help=f"GitHub owner/repo (default: {DEFAULT_REPO})",
+    )
+    parser.add_argument(
+        "--tag",
+        default=os.environ.get("T3_FRONTEND_TAG", DEFAULT_TAG),
+        help=f"Release tag (default: {DEFAULT_TAG})",
+    )
+    parser.add_argument(
+        "--dest",
+        type=Path,
+        default=default_dest(),
+        help="Target directory for the extracted frontend (default: ~/.t3/custom-frontend)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check whether a newer build is available without downloading",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-download even if the installed commit already matches",
+    )
+    parser.add_argument(
+        "--activate",
+        action="store_true",
+        help="Point ~/.t3/userdata/desktop-settings.json customFrontend.directory to --dest",
+    )
+    args = parser.parse_args()
+    dest = args.dest.expanduser()
+
+    try:
+        manifest_bytes = http_get_bytes(release_url(args.repo, args.tag, "manifest.json"))
+        remote = json.loads(manifest_bytes.decode("utf-8"))
+        if not isinstance(remote, dict) or not remote.get("commit"):
+            raise RuntimeError("Invalid manifest.json in release")
+    except (RuntimeError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        print(f"t3-frontend-update: {error}", file=sys.stderr)
+        return 2
+
+    short_commit = remote.get("shortCommit") or str(remote["commit"])[:8]
+    base_version = remote.get("baseVersion", "unknown")
+    local = load_local_manifest(dest)
+    is_current = (
+        local is not None
+        and local.get("commit") == remote.get("commit")
+        and (dest / "index.html").is_file()
+    )
+
+    if is_current and not args.force:
+        print(f"Already up to date: {short_commit} (T3 base v{base_version}) in {dest}")
+        if args.activate:
+            if activate_in_desktop_settings(dest):
+                print(f"Activated in {desktop_settings_path()} (restart T3 Code if not already using it).")
+        return 0
+
+    if args.check:
+        local_short = (local.get("shortCommit") or str(local.get("commit", ""))[:8]) if local else "none"
+        print(f"Update available: {local_short} -> {short_commit} (T3 base v{base_version})")
+        return 0
+
+    asset_name = remote.get("asset", "t3-custom-frontend.zip")
+    asset_url = release_url(args.repo, args.tag, asset_name)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staging = dest.parent / f".{dest.name}.staging.{os.getpid()}"
+    fd, archive_tmp = tempfile.mkstemp(prefix=".t3-frontend-", suffix=".zip", dir=dest.parent)
+    os.close(fd)
+
+    try:
+        print(f"Downloading {asset_name} ({short_commit}, T3 base v{base_version})...")
+        actual_sha256, size_bytes = http_download_file(asset_url, archive_tmp)
+        expected_sha256 = remote.get("sha256")
+        if expected_sha256 and actual_sha256 != expected_sha256:
+            raise RuntimeError(
+                f"SHA-256 mismatch: expected {expected_sha256}, got {actual_sha256}"
+            )
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True, exist_ok=True)
+        safe_extract_zip(archive_tmp, staging)
+        if not (staging / "index.html").is_file():
+            raise RuntimeError("Archive does not contain index.html at root")
+        (staging / MANIFEST_NAME).write_text(
+            json.dumps(remote, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        swap_directory(staging, dest)
+    except (OSError, RuntimeError, zipfile.BadZipFile) as error:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        print(f"t3-frontend-update: {error}", file=sys.stderr)
+        return 2
+    finally:
+        if os.path.exists(archive_tmp):
+            os.unlink(archive_tmp)
+
+    mb = size_bytes / (1024 * 1024)
+    print(f"Installed {short_commit} (T3 base v{base_version}, {mb:.1f} MB) -> {dest}")
+
+    if args.activate:
+        if activate_in_desktop_settings(dest):
+            print(f"Activated in {desktop_settings_path()} (restart T3 Code to load if needed).")
+        else:
+            print("Desktop settings already point to this folder; T3 Code will auto-reload.")
+    else:
+        print(
+            "In T3 Code, choose View -> Use Custom Frontend... and select:\n"
+            f"  {dest.resolve()}\n"
+            "(or rerun with --activate)"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

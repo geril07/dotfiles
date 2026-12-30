@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "approvals": [
+    {
+      "projectRoot": "/home/geril/code/job/ave/va-web",
+      "serverName": "chrome-devtools",
+      "definitionHash": "74f166416b3184f7824fa4ec2c968ba0ec36c1c9526a37f3c68a9e2d533bde27",
+      "approvedAt": "2026-10-12T10:45:42.031Z"
+    },
+    {
+      "projectRoot": "/home/geril/code/my/digital-me-v2",
+      "serverName": "blender",
+      "definitionHash": "2726433f0ec9a39a01f536c86ccfb23fa40920d189c33afe02f8d6d1948aabe2",
+      "approvedAt": "2026-10-13T09:24:03.130Z"
+    }
+  ]
+}

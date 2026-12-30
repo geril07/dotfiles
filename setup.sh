@@ -264,3 +264,10 @@ if command -v systemctl >/dev/null 2>&1 && command -v zsh >/dev/null 2>&1 && [ -
 else
     echo "Skipping capped systemd slice install."
 fi
+
+if command -v docker >/dev/null 2>&1; then
+    if [ ! -f /etc/systemd/system/docker-capped.slice ] \
+        || ! grep -q '"cgroup-parent"[[:space:]]*:[[:space:]]*"docker-capped.slice"' /etc/docker/daemon.json 2>/dev/null; then
+        echo "Docker is installed but docker-capped.slice is not configured; run 'capped install --docker'."
+    fi
+fi

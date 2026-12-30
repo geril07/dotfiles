@@ -7,10 +7,14 @@ once to install the two systemd user slices. `setup.sh` does this automatically.
 capped scope                       # current and saved limits for new jobs
 capped slice                       # shared budget, including Playwright
 capped slice --playwright          # browser budget within that budget
+capped slice --docker              # system-wide Docker container budget
 capped scope cpu=4                 # temporary, only affects future jobs
 capped scope cpu=5 --default       # save and apply this setting
 capped slice cpu=6                 # immediately affects all capped jobs
 capped slice --playwright cpu=2 --default
+capped slice --docker cpu=6        # temporary Docker limit (uses sudo)
+capped slice --docker mem=10G --default
+capped install --docker            # install docker-capped.slice + daemon.json (uses sudo)
 capped reset                       # discard temporary scope and slice settings
 capped -c 3 pnpm build             # override for one job
 capped -c off make                 # only the shared CPU ceiling applies
@@ -81,8 +85,24 @@ Manual and automatic jobs use the same `capped scope` settings and private
 tmux server directories. To reconnect from another shell, use the directory
 from `capped ps`: `env -u TMUX TMUX_TMPDIR=<dir> tmux attach`. Explicit
 `capped --shared-tmux` uses the caller's server, whose processes may be
-outside the budget. Work delegated to external services such as Docker also
-uses the service's limits.
+outside the budget.
+
+## Docker
+
+Docker containers are spawned by the system `dockerd` service, outside the
+user's `capped.slice`. Run `capped install --docker` once (requires `sudo`) to
+install `/etc/systemd/system/docker-capped.slice` and set
+`"cgroup-parent": "docker-capped.slice"` in `/etc/docker/daemon.json`.
+
+- All containers inherit `docker-capped.slice` independently of `capped.slice`
+  (default mirrors `capped.slice`: `cpu=8`, `mem=12G`, `swap=4G`, `tasks=8192`,
+  `cpuweight=50`). `dockerd` itself stays in `system.slice/docker.service`.
+- Tune live with `capped slice --docker ...` (prompts for `sudo`); `capped top`
+  reads `docker-capped.slice` without `sudo`.
+- `capped reset` resets `docker-capped.slice` only when a temporary override is
+  present in `$XDG_RUNTIME_DIR/capped/docker-capped.slice`.
+- `capped global off` does not affect Docker's `cgroup-parent`; use
+  `capped slice --docker cpu=off mem=off` or `docker run --cgroup-parent=system.slice`.
 
 Known gaps:
 

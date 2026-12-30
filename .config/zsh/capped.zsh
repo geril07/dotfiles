@@ -3,7 +3,7 @@
 _capped_load() {
   case $1 in
     scope) budget=(cpu 5 high off mem 6G swap 2G tasks 4096 cpuweight off) ;;
-    capped.slice) budget=(cpu 8 high off mem 12G swap 4G tasks 8192 cpuweight 50) ;;
+    capped.slice|docker-capped.slice) budget=(cpu 8 high off mem 12G swap 4G tasks 8192 cpuweight 50) ;;
     capped-playwright.slice) budget=(cpu 2 high off mem 4G swap 1G tasks 1024 cpuweight off) ;;
   esac
   local file key value
@@ -282,6 +282,22 @@ _capped_top_render() {
     [[ -n $u ]] && d[$u:${line%%=*}]=${line#*=}
   done
 
+  local has_docker_slice=0
+  local docker_unit_file=${CAPPED_SYSTEMD_SYSTEM_DIR:-/etc/systemd/system}/docker-capped.slice
+  if [[ -f $docker_unit_file ]]; then
+    has_docker_slice=1
+    u=
+    out=$(systemctl show docker-capped.slice -p "$props" 2>/dev/null)
+    for line in ${(f)out}; do
+      if [[ -z $line ]]; then
+        u=
+        continue
+      fi
+      [[ $line == Id=* ]] && u=${line#Id=}
+      [[ -n $u ]] && d[$u:${line%%=*}]=${line#*=}
+    done
+  fi
+
   local -a e_unit=() e_indent=()
   local parent s
   for parent in "${slices[@]}"; do
@@ -300,6 +316,10 @@ _capped_top_render() {
       e_indent+=( '  ' )
     fi
   done
+  if (( has_docker_slice )); then
+    e_unit+=( docker-capped.slice )
+    e_indent+=( '' )
+  fi
 
   local -i now_us=0 dt_us=0 delta
   local etime=${EPOCHREALTIME:-} frac
@@ -353,13 +373,13 @@ _capped_top_render() {
     r_tasks+=( "$tasks/$tasksmax" )
     cg=${d[$u:ControlGroup]:-}
     psi=-
-    if [[ -n $cg ]]; then
+    if [[ -n $cg && -r "/sys/fs/cgroup$cg/memory.pressure" ]]; then
       while read -r kind avg rest; do
         if [[ $kind == full && $avg == avg10=* ]]; then
           psi="${avg#avg10=}%"
           break
         fi
-      done 2>/dev/null < "/sys/fs/cgroup$cg/memory.pressure"
+      done < "/sys/fs/cgroup$cg/memory.pressure" 2>/dev/null
     fi
     r_psi+=( "$psi" )
   done
@@ -539,6 +559,90 @@ _capped_write() {
   print -rl -- "$@" >| "$tmp" && mv -f -- "$tmp" "$file"
 }
 
+_capped_sudo() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+_capped_sudo_write() {
+  local file=$1 tmp rc
+  shift
+  tmp=$(mktemp) || return
+  print -rl -- "$@" >| "$tmp" || { rm -f -- "$tmp"; return 1; }
+  _capped_sudo install -d -m 755 -- "${file:h}" &&
+    _capped_sudo install -m 644 -- "$tmp" "$file"
+  rc=$?
+  rm -f -- "$tmp"
+  return $rc
+}
+
+_capped_install_docker() {
+  _capped_budget docker-capped.slice install || return
+
+  local daemon_json=${CAPPED_DOCKER_DAEMON_JSON:-/etc/docker/daemon.json}
+  local tmp changed
+  tmp=$(mktemp) || return
+  changed=$(python3 - "$daemon_json" "$tmp" <<'PY'
+import json, os, sys
+
+src, dst = sys.argv[1], sys.argv[2]
+data = {}
+if os.path.exists(src):
+    with open(src, 'r', encoding='utf-8') as f:
+        raw = f.read().strip()
+    if raw:
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            sys.stderr.write(f'capped: {src} must contain a JSON object\n')
+            sys.exit(1)
+
+if data.get('cgroup-parent') == 'docker-capped.slice':
+    print('unchanged')
+    sys.exit(0)
+
+data['cgroup-parent'] = 'docker-capped.slice'
+with open(dst, 'w', encoding='utf-8') as f:
+    json.dump(data, f, indent=2)
+    f.write('\n')
+print('changed')
+PY
+  ) || { rm -f -- "$tmp"; return 1; }
+
+  if [[ $changed == unchanged ]]; then
+    rm -f -- "$tmp"
+    print -r -- "capped: $daemon_json already uses docker-capped.slice"
+    return 0
+  fi
+
+  _capped_sudo install -d -m 755 -- "${daemon_json:h}" &&
+    _capped_sudo install -m 644 -- "$tmp" "$daemon_json"
+  local rc=$?
+  rm -f -- "$tmp"
+  (( rc == 0 )) || return $rc
+
+  print -r -- "capped: updated $daemon_json (cgroup-parent=docker-capped.slice)"
+  if systemctl is-active --quiet docker.service 2>/dev/null; then
+    if [[ -t 0 ]]; then
+      local reply=
+      print -rn -- 'Restart docker.service now to apply? (Running containers will be stopped) [y/N] '
+      read -r reply
+      if [[ $reply == [yY] || $reply == [yY][eE][sS] ]]; then
+        _capped_sudo systemctl restart docker.service || return
+        print -r -- 'capped: restarted docker.service'
+      else
+        print -r -- "capped: run 'sudo systemctl restart docker.service' when ready"
+      fi
+    else
+      print -r -- "capped: run 'sudo systemctl restart docker.service' to apply"
+    fi
+  else
+    print -r -- 'capped: docker.service is not running; change will apply on next start'
+  fi
+}
+
 _capped_budget() {
   local target=$1 action=$2 saved_file runtime_file key value arg
   shift 2
@@ -547,6 +651,7 @@ _capped_budget() {
   for arg in "$@"; do
     case $arg in
       --playwright) [[ $target == capped.slice ]] || return 2; target=capped-playwright.slice ;;
+      --docker) [[ $target == capped.slice ]] || return 2; target=docker-capped.slice ;;
       --default) action=save ;;
       cpu=off|cpu=<->|cpu=<1->%|cpuweight=off|cpuweight=<0-10000>|tasks=off|tasks=<1->) ;;
       mem=*|high=*|swap=*)
@@ -575,7 +680,25 @@ _capped_budget() {
     persistent+=( "$key=$saved[$key]" )
     [[ $budget[$key] != $saved[$key] ]] && temporary+=( "$key=$budget[$key]" )
   done
-  if [[ $target != scope ]]; then
+  if [[ $target == docker-capped.slice ]]; then
+    local unit_file=${CAPPED_SYSTEMD_SYSTEM_DIR:-/etc/systemd/system}/$target
+    if [[ $action != (install|save) && ! -f $unit_file ]]; then
+      print -u2 'capped: docker-capped.slice not installed; run `capped install --docker`'
+      return 1
+    fi
+    if [[ $action == (install|save) ]]; then
+      _capped_props "${(@kv)saved}" || return
+      props+=( ManagedOOMMemoryPressure=kill ManagedOOMMemoryPressureLimit=25%
+               ManagedOOMMemoryPressureDurationSec=10s )
+      _capped_sudo_write "$unit_file" \
+        '# Managed by capped install --docker and capped slice --docker --default' \
+        '[Slice]' MemoryAccounting=yes "${props[@]}" || return
+      _capped_sudo systemctl daemon-reload || return
+    fi
+    _capped_props "${(@kv)budget}" || return
+    _capped_sudo systemctl start "$target" || return
+    _capped_sudo systemctl set-property --runtime "$target" "${props[@]}" || return
+  elif [[ $target != scope ]]; then
     if [[ $action == (install|save) ]]; then
       _capped_props "${(@kv)saved}" || return
       if [[ $target == capped.slice ]]; then
@@ -613,10 +736,10 @@ _capped_usage() {
   print -r -- '      --stop|--keep   stop or keep the scope after the command exits'
   print -r -- '      --shared-tmux   use the caller tmux server'
   print -r -- ''
-  print -r -- '       capped install'
+  print -r -- '       capped install [--docker]'
   print -r -- '       capped tune [mem=SIZE] [high=SIZE] [swap=SIZE] [cpu=QUOTA|off] [cpuweight=N|off] [tasks=N] [--unit UNIT]'
-  print -r -- '       capped scope [settings] [--default]              # future jobs'
-  print -r -- '       capped slice [--playwright] [settings] [--default] # shared budget'
+  print -r -- '       capped scope [settings] [--default]                       # future jobs'
+  print -r -- '       capped slice [--playwright|--docker] [settings] [--default] # shared budget'
   print -r -- '       settings: mem=SIZE high=SIZE swap=SIZE cpu=QUOTA cpuweight=N tasks=N'
   print -r -- '       capped reset   # discard temporary scope and slice settings'
   print -r -- '       capped top [-w [SECONDS]]'
@@ -630,10 +753,23 @@ capped() {
 
   case $1 in
     -h|--help) _capped_usage; return 0 ;;
-    install|reset)
+    install)
+      if (( $# == 1 )); then
+        _capped_budget capped.slice install && _capped_budget capped-playwright.slice install
+      elif (( $# == 2 )) && [[ $2 == --docker ]]; then
+        _capped_install_docker
+      else
+        return 2
+      fi
+      return ;;
+    reset)
       (( $# == 1 )) || return 2
-      if [[ $1 == reset ]]; then _capped_budget scope reset || return; fi
-      _capped_budget capped.slice "$1" && _capped_budget capped-playwright.slice "$1"
+      _capped_budget scope reset || return
+      _capped_budget capped.slice reset || return
+      _capped_budget capped-playwright.slice reset || return
+      if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/capped/docker-capped.slice ]]; then
+        _capped_budget docker-capped.slice reset || return
+      fi
       return ;;
     tune) shift; _capped_tune "$@"; return ;;
     slice) shift; _capped_budget capped.slice runtime "$@"; return ;;

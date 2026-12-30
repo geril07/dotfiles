@@ -10,8 +10,11 @@ return {
       local transparent = utils.transparent
 
       require("catppuccin").setup({
-        flavour = "macchiato",
-        -- flavour = "mocha",
+        flavour = "auto",
+        background = {
+          light = "latte",
+          dark = "macchiato",
+        },
         transparent_background = transparent,
         float = {
           transparent = transparent,
@@ -20,7 +23,7 @@ return {
           all = function(colors)
             return {
               CustomHLIndent = {
-                fg = "#363a50",
+                fg = colors.surface0,
               },
 
               Normal = {
@@ -37,7 +40,7 @@ return {
               -- CursorLineNr = { fg = colors.text, bg = colors.none },
               NvimTreeLineNr = { fg = colors.surface1 },
               NvimTreeCursorLine = { fg = colors.peach, bg = transparent and colors.none or colors.surface0 },
-              NvimTreeFolderIcon = { fg = "#8aadf5" },
+              NvimTreeFolderIcon = { fg = colors.blue },
               NvimTreeExecFile = { link = "NvimTreeNormal" },
 
               NvimTreeCursorLineNr = { fg = colors.surface1, bg = colors.none },

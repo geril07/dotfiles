@@ -34,7 +34,12 @@ source <(fzf --zsh)
 [ -s "/home/ilya/.bun/_bun" ] && source "/home/ilya/.bun/_bun"
 [ -f "/home/ilya/.ghcup/env" ] && . "/home/ilya/.ghcup/env" # ghcup-env
 
-eval "$(oh-my-posh init zsh --config $HOME/ohmyposh.json)"
+if [[ -r ~/.config/zsh/theme.zsh ]]; then
+  source ~/.config/zsh/theme.zsh
+  theme auto
+else
+  eval "$(oh-my-posh init zsh --config $HOME/ohmyposh.json)"
+fi
 eval "$(zoxide init zsh)"
 
 alias ls="eza -la --group-directories-first --icons auto"

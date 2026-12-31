@@ -31,13 +31,10 @@ Resolve aliases (whether from the user or from the Roles table above) via this t
 - Use the default `options` below unless overridden by the Roles table or the user (override the model's thinking option key; check `orchestrator_capabilities` for valid values).
 - Do not require models from this table to appear in `orchestrator_capabilities`'s short list; call `delegate_task` directly, and if the provider is disabled or `delegate_task` rejects it, report it and stop rather than substituting.
 
-| Alias      | `providerInstanceId` | `model`                           | Default `options`             |
-| ---------- | -------------------- | --------------------------------- | ----------------------------- |
-| Luna       | `opencode`           | `openai/gpt-6-luna-fast`          | `{"variant": "xhigh"}`        |
-| Sol        | `opencode`           | `openai/gpt-6.2-sol`              | `{"variant": "medium"}`       |
-| Astra      | `opencode`           | `openai/gpt-6.3-astra`            | `{"variant": "low"}`          |
-| Terra      | `opencode`           | `openai/gpt-6.1-terra`            | `{"variant": "xhigh"}`        |
-| Deepseek   | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
-| Kimi Flash | `opencode`           | `opencode-go/kimi-k3.2-flash`     | `{"variant": "high"}`         |
-| Neon       | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |
-| Helium     | `antigravity`        | `gemini-helium`                   | `{"thought_level": "high"}`   |
+| Alias    | `providerInstanceId` | `model`                           | Default `options`             |
+| -------- | -------------------- | --------------------------------- | ----------------------------- |
+| Luna     | `opencode`           | `openai/gpt-6-luna-fast`          | `{"variant": "xhigh"}`        |
+| Astra    | `opencode`           | `openai/gpt-6.3-astra`            | `{"variant": "medium"}`       |
+| Deepseek | `opencode`           | `opencode-go/deepseek-v4.1-flash` | `{"variant": "high"}`         |
+| Neon     | `antigravity`        | `gemini-4-neon`                   | `{"thought_level": "medium"}` |
+| Helium   | `antigravity`        | `gemini-helium`                   | `{"thought_level": "high"}`   |
